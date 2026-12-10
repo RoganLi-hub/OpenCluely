@@ -88,10 +88,10 @@
   );
   const updateTooltip = $derived(
     updateState?.status === 'downloading'
-      ? `Downloading update v${updateState.availableVersion ?? ''} (${updateState.percent}%) — click to open Settings`
+      ? `正在下载更新 v${updateState.availableVersion ?? ''}（${updateState.percent}%）— 点击打开设置`
       : updateState?.status === 'installing'
-        ? `Installing update v${updateState.availableVersion ?? ''}...`
-        : `New version v${updateState?.availableVersion ?? ''} available — check Settings`
+        ? `正在安装更新 v${updateState.availableVersion ?? ''}...`
+        : `发现新版本 v${updateState?.availableVersion ?? ''} — 点击前往设置查看`
   );
   const surfaceStyle = $derived(
     settings.stealth.opaqueMode
@@ -193,10 +193,10 @@
         class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors {aiBlockedReason
           ? 'opacity-50 text-rose-300/90 hover:bg-rose-500/15 cursor-not-allowed'
           : 'hover:bg-white/10 text-slate-100 cursor-pointer'}"
-        title={aiBlockedReason ?? 'Snap screen & solve (Ctrl+Shift+S)'}
+        title={aiBlockedReason ?? '全屏截屏并解答 (Ctrl+Shift+S)'}
       >
         <Camera class="w-3.5 h-3.5 {aiBlockedReason ? 'text-rose-400' : 'text-emerald-300'}" />
-        <span>Snap</span>
+        <span>截屏</span>
       </button>
 
       <button
@@ -209,7 +209,7 @@
         class="inline-flex items-center justify-center rounded-lg p-1.5 transition-colors {aiBlockedReason
           ? 'opacity-50 text-rose-300/90 hover:bg-rose-500/15 cursor-not-allowed'
           : 'hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer'}"
-        title={aiBlockedReason ?? 'Select region snip (Ctrl+Shift+A)'}
+        title={aiBlockedReason ?? '框选区域并解答 (Ctrl+Shift+A)'}
       >
         <Crop class="w-3.5 h-3.5" />
       </button>
@@ -233,11 +233,11 @@
             : 'hover:bg-white/10 text-slate-300 cursor-pointer'}"
         title={!listening && voiceBlockedReason
           ? voiceBlockedReason
-          : 'Toggle real-time speech listening (Alt+R)'}
+          : '开启 / 停止实时语音监听 (Alt+R)'}
       >
         {#if listening}
           <Mic class="w-3.5 h-3.5 text-cyan-300 led-pulse" />
-          <span class="text-[10px] font-mono">LIVE</span>
+          <span class="text-[10px] font-mono">监听中</span>
         {:else if voiceBlockedReason}
           <MicOff class="w-3.5 h-3.5 text-rose-300" />
           <span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span>
@@ -253,13 +253,13 @@
           nextAudioMode();
         }}
         class="rounded px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 hover:text-slate-100 hover:bg-white/10 transition-colors cursor-pointer"
-        title="Audio channel mode: Dual / Loopback / Mic"
+        title="切换收音通道：双路（麦克风+系统） / 仅系统声音 / 仅麦克风"
       >
         {settings.audioSourceMode === 'dual'
-          ? 'DUAL'
+          ? '双路'
           : settings.audioSourceMode === 'loopback'
-            ? 'SYS'
-            : 'MIC'}
+            ? '系统'
+            : '麦'}
       </button>
     </div>
 
@@ -311,7 +311,7 @@
         class="rounded-lg p-1.5 transition-colors cursor-pointer {answerOpen
           ? 'bg-white/15 text-white'
           : 'text-slate-300 hover:bg-white/10 hover:text-white'}"
-        title="Open Answer & Chat window (Ctrl+Shift+C)"
+        title="打开 / 收起回答与对话面板 (Ctrl+Shift+C)"
       >
         <MessageSquare class="w-3.5 h-3.5" />
       </button>
@@ -338,7 +338,7 @@
           onOpenSettings();
         }}
         class="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-        title="Settings & API Keys (Ctrl+,)"
+        title="偏好设置与 API 密钥 (Ctrl+,)"
       >
         {#if stealth.captureExcluded}
           <Settings class="w-3.5 h-3.5" />
@@ -358,7 +358,7 @@
         class="rounded-lg p-1.5 transition-colors cursor-pointer {settings.stealth.clickThrough
           ? 'bg-amber-500/20 text-amber-300'
           : 'text-slate-300 hover:bg-white/10 hover:text-white'}"
-        title="Click through overlay — clicks pass through Toolbar & Answer Box (Alt+A)"
+        title="鼠标穿透 — 点击悬浮条和回答框时直接穿透到底层窗口 (Alt+A)"
       >
         <MousePointerClick class="w-3.5 h-3.5" />
       </button>
@@ -370,7 +370,7 @@
           onHideAll();
         }}
         class="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-slate-100 transition-colors cursor-pointer"
-        title="Hide OpenCluely (Ctrl+Shift+V · Panic clear Ctrl+Alt+Q)"
+        title="隐藏 OpenCluely (Ctrl+Shift+V · 紧急清屏 Ctrl+Alt+Q)"
       >
         <EyeOff class="w-3.5 h-3.5" />
       </button>
@@ -392,14 +392,14 @@
           }}
           class="shrink-0 rounded bg-white/15 hover:bg-white/25 px-1.5 py-0.5 text-[9px] font-medium text-white cursor-pointer"
         >
-          Set in Settings
+          去设置中配置
         </button>
       {/if}
       <button
         type="button"
         onclick={onDismissFeedback}
         class="shrink-0 rounded p-0.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
-        title="Dismiss error"
+        title="关闭提示"
       >
         <X class="w-3 h-3" />
       </button>

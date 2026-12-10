@@ -24,7 +24,7 @@ describe('feature readiness checks', () => {
     const s = structuredClone(defaultSettings);
     const missing = checkVoiceReadiness(s, {}, makeModels(false));
     expect(missing.ready).toBe(false);
-    expect(missing.shortReason).toContain('not downloaded');
+    expect(missing.shortReason).toContain('尚未下载');
     expect(missing.message).toContain('small.q5_0');
 
     const ready = checkVoiceReadiness(s, {}, makeModels(true));
@@ -51,7 +51,7 @@ describe('feature readiness checks', () => {
     const s = structuredClone(defaultSettings);
     const missing = checkAiReadiness(s, {});
     expect(missing.ready).toBe(false);
-    expect(missing.shortReason).toBe('Gemini API key not set');
+    expect(missing.shortReason).toBe('未配置 Gemini API 密钥');
 
     expect(checkAiReadiness(s, { gemini: true }).ready).toBe(true);
 
@@ -80,6 +80,8 @@ describe('feature readiness checks', () => {
   it('identifies errors that should offer Set in Settings action', () => {
     expect(errorNeedsSettingsAction('Voice model (small.q5_0) not downloaded.')).toBe(true);
     expect(errorNeedsSettingsAction('Groq API key not set')).toBe(true);
+    expect(errorNeedsSettingsAction('离线语音模型（small.q5_0）尚未下载，请前往设置下载。')).toBe(true);
+    expect(errorNeedsSettingsAction('未配置 Gemini API 密钥')).toBe(true);
     expect(errorNeedsSettingsAction('Copied snippet instead')).toBe(false);
   });
 });

@@ -64,9 +64,9 @@
   );
 
   const stepsMeta = [
-    { id: 1, label: 'Privacy' },
-    { id: 2, label: 'AI Engine' },
-    { id: 3, label: 'Voice & Ready' },
+    { id: 1, label: '隐私隐身' },
+    { id: 2, label: 'AI 引擎' },
+    { id: 3, label: '语音与就绪' },
   ];
 
   function clearLoaderTimers() {
@@ -131,7 +131,7 @@
     onSaveKey(activeProvider, trimmed);
     apiKeyDraft = '';
     verifyState = null;
-    keySavedNotice = `Saved ${activeProvider.toUpperCase()} key to Windows Credential Manager`;
+    keySavedNotice = `已将 ${activeProvider.toUpperCase()} 密钥加密保存至 Windows 凭据管理器`;
     setTimeout(() => {
       keySavedNotice = null;
     }, 3000);
@@ -199,7 +199,7 @@
             onclick={skipIntroLoader}
             class="text-[11px] font-medium text-slate-400 hover:text-emerald-300 transition-colors cursor-pointer"
           >
-            Skip →
+            跳过 →
           </button>
         </div>
 
@@ -217,14 +217,14 @@
               <span>@OpenCluely V2</span>
             </div>
             <h1 class="text-xl font-semibold tracking-tight text-white">
-              Initializing Invisible Copilot
+              正在初始化隐形 AI 副驾驶
             </h1>
             <p class="text-xs text-slate-400 max-w-xs mx-auto">
               {loadProgress < 50
-                ? 'Enabling screen-share invisibility & non-focus lock...'
+                ? '正在开启共享屏幕隐身与不抢占焦点锁定...'
                 : loadProgress < 90
-                  ? 'Preparing local OCR, voice engine & Code Sidebar...'
-                  : 'Workspace ready'}
+                  ? '正在准备本地识字、离线语音引擎与代码侧栏...'
+                  : '工作区已就绪'}
             </p>
           </div>
 
@@ -236,7 +236,7 @@
               ></div>
             </div>
             <div class="text-[10px] font-mono text-slate-500">
-              Loading @OpenCluely · {loadProgress}%
+              正在加载 @OpenCluely · {loadProgress}%
             </div>
           </div>
 
@@ -248,12 +248,12 @@
             >
               <span class="inline-flex items-center gap-1 text-amber-300">
                 <Star class="w-3 h-3 fill-amber-300" />
-                {githubStats.stars.toLocaleString()} stars
+                {githubStats.stars.toLocaleString()} 星标
               </span>
               <span class="text-slate-600">·</span>
               <span class="inline-flex items-center gap-1 text-emerald-300">
                 <Download class="w-3 h-3" />
-                {githubStats.downloads.toLocaleString()} downloads
+                {githubStats.downloads.toLocaleString()} 次下载
               </span>
             </button>
           {/if}
@@ -294,7 +294,7 @@
               </div>
               <div>
                 <div class="text-xs font-semibold tracking-wide text-white leading-tight">@OpenCluely V2</div>
-                <div class="text-[9px] font-mono text-slate-400 leading-tight">First-Time Setup</div>
+                <div class="text-[9px] font-mono text-slate-400 leading-tight">首次使用引导</div>
               </div>
             </div>
 
@@ -328,14 +328,14 @@
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                   <div class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-medium text-emerald-200">
                     <Shield class="w-3 h-3" />
-                    <span>Invisible on Screen Share</span>
+                    <span>共享屏幕完全隐身</span>
                   </div>
 
                   <button
                     type="button"
                     onclick={() => onOpenUrl?.(githubStats?.repoUrl ?? 'https://github.com/TechyCSR/OpenCluely')}
                     class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 hover:bg-black/55 px-2.5 py-0.5 text-[10px] font-mono transition-colors cursor-pointer"
-                    title="Open TechyCSR/OpenCluely on GitHub"
+                    title="在 GitHub 上打开 TechyCSR/OpenCluely"
                   >
                     <span class="inline-flex items-center gap-1 text-amber-300">
                       <Star class="w-3 h-3 fill-amber-300" />
@@ -352,34 +352,34 @@
                   </button>
                 </div>
 
-                <h1 class="text-lg font-semibold text-white">Undetectable AI Copilot Built for Live Screens</h1>
+                <h1 class="text-lg font-semibold text-white">专为实时屏幕打造的隐形 AI 副驾驶</h1>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                  Zero accounts, zero telemetry. OpenCluely hides from Zoom, Teams, Meet, Discord & OBS, hears audio invisibly offline, and types clean code without touching your clipboard.
+                  免注册、零遥测。在腾讯会议、Zoom、Teams、Discord 和 OBS 共享屏幕时自动隐身，支持本地离线双路语音转写，不留痕迹。
                 </p>
               </div>
 
               <div class="grid grid-cols-3 gap-2.5">
                 <div class="rounded-xl border border-cyan-400/20 bg-cyan-500/[0.05] p-3 space-y-1.5">
                   <AudioLines class="w-4 h-4 text-cyan-300" />
-                  <div class="text-[11px] font-semibold text-slate-100">Invisible Audio Input</div>
-                  <div class="text-[10px] text-slate-400 leading-snug">Silent mic + speaker loopback capture offline via Whisper — zero cloud keys.</div>
+                  <div class="text-[11px] font-semibold text-slate-100">离线双路语音</div>
+                  <div class="text-[10px] text-slate-400 leading-snug">静默采集麦克风与系统声音，内置 Whisper 本地识别，无需云端语音密钥。</div>
                 </div>
                 <div class="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.05] p-3 space-y-1.5">
                   <EyeOff class="w-4 h-4 text-emerald-300" />
-                  <div class="text-[11px] font-semibold text-slate-100">Stealth Screen & Focus</div>
-                  <div class="text-[10px] text-slate-400 leading-snug">Hidden on recordings; clicking controls never triggers browser tab-switch alerts.</div>
+                  <div class="text-[11px] font-semibold text-slate-100">防录屏与防切屏</div>
+                  <div class="text-[10px] text-slate-400 leading-snug">录屏与共享均不可见；点击悬浮条按钮时不会抢占当前窗口焦点。</div>
                 </div>
                 <div class="rounded-xl border border-violet-400/20 bg-violet-500/[0.05] p-3 space-y-1.5">
                   <Keyboard class="w-4 h-4 text-violet-300" />
-                  <div class="text-[11px] font-semibold text-slate-100">Snip & Code Auto-Type</div>
-                  <div class="text-[10px] text-slate-400 leading-snug">Instant screen/area OCR, clean Code Sidebar & Play/Pause humanized typing.</div>
+                  <div class="text-[11px] font-semibold text-slate-100">识图与自动输入</div>
+                  <div class="text-[10px] text-slate-400 leading-snug">毫秒级本地文字识别、独立代码侧栏以及支持暂停/继续的模拟输入。</div>
                 </div>
               </div>
 
               <div class="rounded-xl border border-emerald-400/25 bg-black/30 px-3.5 py-2.5 text-xs flex items-center justify-between">
                 <span class="text-slate-200">{stealth.summary}</span>
                 <span class="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-300 shrink-0">
-                  <CheckCircle2 class="w-3.5 h-3.5" /> Protected
+                  <CheckCircle2 class="w-3.5 h-3.5" /> 已受保护
                 </span>
               </div>
             </div>
@@ -387,9 +387,9 @@
             <div class="space-y-3.5">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <h1 class="text-lg font-semibold text-white">Connect Your AI Engine</h1>
+                  <h1 class="text-lg font-semibold text-white">连接你的 AI 引擎</h1>
                   <p class="text-xs text-slate-400 mt-0.5">
-                    Pick a default provider & paste your key, or switch anytime among 7 providers in Settings (<kbd class="font-mono text-slate-200">Ctrl+,</kbd>).
+                    选择常用服务商并粘贴密钥；随时可按 <kbd class="font-mono text-slate-200">Ctrl+,</kbd> 在设置中配置 DeepSeek 等全部 7 路模型。
                   </p>
                 </div>
                 <div class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-400/30">
@@ -399,10 +399,10 @@
 
               <div class="grid grid-cols-2 gap-2">
                 {#each [
-                  { id: 'gemini', title: 'Google Gemini', sub: 'Fastest multimodal · Free tier' },
-                  { id: 'groq', title: 'Groq', sub: 'Ultra-low latency Llama / Whisper' },
-                  { id: 'openrouter', title: 'OpenRouter', sub: 'All models via single key' },
-                  { id: 'ollama', title: 'Local Ollama', sub: '100% offline · No API key' },
+                  { id: 'gemini', title: 'Google Gemini', sub: '多模态响应快 · 提供免费额度' },
+                  { id: 'groq', title: 'Groq', sub: '超低延迟推理 / 云端 Whisper' },
+                  { id: 'openrouter', title: 'OpenRouter', sub: '一个密钥聚合多家模型' },
+                  { id: 'ollama', title: '本地 Ollama', sub: '100% 离线运行 · 免 API 密钥' },
                 ] as item (item.id)}
                   <button
                     type="button"
@@ -423,7 +423,7 @@
                       <span class="font-semibold">{item.title}</span>
                       {#if apiKeysConfigured[item.id]}
                         <span class="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-mono text-emerald-200">
-                          <Check class="w-2.5 h-2.5" /> Saved
+                          <Check class="w-2.5 h-2.5" /> 已保存
                         </span>
                       {/if}
                     </div>
@@ -434,17 +434,17 @@
 
               {#if activeProvider === 'ollama'}
                 <div class="rounded-xl border border-white/10 bg-black/30 px-3.5 py-3 text-[11px] text-slate-300">
-                  No API key needed — connects directly to local Ollama at <span class="font-mono text-emerald-300">http://127.0.0.1:11434</span>.
+                  无需 API 密钥 — 将直接连接本地 Ollama 服务：<span class="font-mono text-emerald-300">http://127.0.0.1:11434</span>。
                 </div>
               {:else}
                 <div class="rounded-xl border border-white/10 bg-black/30 p-3.5 space-y-2">
                   <div class="flex items-center justify-between text-[11px]">
                     <span class="inline-flex items-center gap-1.5 font-medium text-slate-200 capitalize">
                       <KeyRound class="w-3.5 h-3.5 text-emerald-300" />
-                      {activeProvider} API Key
+                      {activeProvider} API 密钥
                     </span>
                     {#if apiKeysConfigured[activeProvider]}
-                      <span class="text-[10px] font-mono text-emerald-300">Key Stored Securely</span>
+                      <span class="text-[10px] font-mono text-emerald-300">密钥已安全保存</span>
                     {/if}
                   </div>
                   <div class="flex items-center gap-1.5">
@@ -454,7 +454,7 @@
                       onkeydown={(e) => {
                         if (e.key === 'Enter') saveInlineKey();
                       }}
-                      placeholder={apiKeysConfigured[activeProvider] ? '•••••••••••• (enter new to replace)' : `Paste ${activeProvider} API key...`}
+                      placeholder={apiKeysConfigured[activeProvider] ? '••••••••••••（输入新密钥以替换）' : `粘贴 ${activeProvider} API 密钥...`}
                       class="flex-1 rounded-lg border border-white/10 bg-black/50 px-2.5 py-1.5 text-[11px] font-mono text-slate-100 outline-none focus:border-emerald-400/50 select-text"
                     />
                     <button
@@ -463,7 +463,7 @@
                       onclick={saveInlineKey}
                       class="rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 disabled:opacity-40 px-3 py-1.5 text-[11px] font-medium text-emerald-100 cursor-pointer"
                     >
-                      Save Key
+                      保存密钥
                     </button>
                     {#if onVerifyKey}
                       <button
@@ -472,19 +472,19 @@
                         onclick={() => void testInlineKey()}
                         class="rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-40 px-2.5 py-1.5 text-[11px] text-slate-200 cursor-pointer"
                       >
-                        {verifying ? '...' : 'Test'}
+                        {verifying ? '...' : '测试'}
                       </button>
                     {/if}
                   </div>
                   <p class="text-[10px] text-slate-400">
                     {#if activeProvider === 'gemini'}
-                      Stored locally in Windows Credential Manager · Starts with <span class="font-mono text-slate-300">AIza...</span>
+                      加密保存在本地 Windows 凭据管理器 · 密钥以 <span class="font-mono text-slate-300">AIza...</span> 开头
                     {:else if activeProvider === 'groq'}
-                      Stored locally in Windows Credential Manager · Starts with <span class="font-mono text-slate-300">gsk_...</span>
+                      加密保存在本地 Windows 凭据管理器 · 密钥以 <span class="font-mono text-slate-300">gsk_...</span> 开头
                     {:else if activeProvider === 'openrouter'}
-                      Stored locally in Windows Credential Manager · Starts with <span class="font-mono text-slate-300">sk-or-...</span>
+                      加密保存在本地 Windows 凭据管理器 · 密钥以 <span class="font-mono text-slate-300">sk-or-...</span> 开头
                     {:else}
-                      Stored locally in Windows Credential Manager · Optional URL & extra options in Settings
+                      加密保存在本地 Windows 凭据管理器 · 使用 DeepSeek 请在设置中配置兼容接口
                     {/if}
                   </p>
                   {#if keySavedNotice}
@@ -502,9 +502,9 @@
             <div class="space-y-3.5">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <h1 class="text-lg font-semibold text-white">Offline Voice & Quick Shortcuts</h1>
+                  <h1 class="text-lg font-semibold text-white">离线语音与常用快捷键</h1>
                   <p class="text-xs text-slate-400 mt-0.5">
-                    Pick your private offline speech model (no cloud key needed). Download or switch models anytime in Settings.
+                    选择默认本地离线语音模型（无需云端密钥），后续可在「设置 → 语音与识别」下载或切换。
                   </p>
                 </div>
                 <div class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-400/30">
@@ -514,8 +514,8 @@
 
               <div class="space-y-2">
                 {#each [
-                  { id: 'base.en.q5_1', title: 'Base English · Instant (~60 MB)', desc: 'Fastest startup and low memory usage on laptops.' },
-                  { id: 'small.q5_0', title: 'Small Multilingual · Recommended (~190 MB)', desc: 'Great accuracy for technical terms & interviews.' },
+                  { id: 'base.en.q5_1', title: 'Base 仅英语 · 极速轻量（约 60 MB）', desc: '仅支持英文语音，启动最快、内存占用最低。' },
+                  { id: 'small.q5_0', title: 'Small 多语言（含中文）· 推荐（约 190 MB）', desc: '兼顾速度与中文/技术术语识别准确率，普通笔记本即可流畅运行。' },
                 ] as model (model.id)}
                   <button
                     type="button"
@@ -539,19 +539,19 @@
 
               <div class="rounded-xl border border-white/10 bg-black/30 p-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[10px]">
                 <div class="flex items-center justify-between">
-                  <span class="text-slate-400">Whole Screen</span>
+                  <span class="text-slate-400">全屏截屏</span>
                   <kbd class="font-mono px-1.5 py-0.5 rounded bg-white/10 text-emerald-200">Ctrl+Shift+S</kbd>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-slate-400">Select Area</span>
+                  <span class="text-slate-400">框选区域</span>
                   <kbd class="font-mono px-1.5 py-0.5 rounded bg-white/10 text-emerald-200">Ctrl+Shift+A</kbd>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-slate-400">Listen Audio</span>
+                  <span class="text-slate-400">语音监听</span>
                   <kbd class="font-mono px-1.5 py-0.5 rounded bg-white/10 text-cyan-200">Alt+R</kbd>
                 </div>
                 <div class="flex items-center justify-between">
-                  <span class="text-slate-400">Settings</span>
+                  <span class="text-slate-400">偏好设置</span>
                   <kbd class="font-mono px-1.5 py-0.5 rounded bg-white/10 text-slate-200">Ctrl+,</kbd>
                 </div>
               </div>
@@ -568,7 +568,7 @@
               onclick={() => (step = Math.max(1, step - 1))}
               class="rounded-lg px-2.5 py-1.5 text-xs text-slate-400 hover:text-white disabled:opacity-0 cursor-pointer"
             >
-              Back
+              上一步
             </button>
             <button
               type="button"
@@ -592,7 +592,7 @@
               onclick={() => (step += 1)}
               class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 px-4 py-1.5 text-xs font-medium text-emerald-100 transition-colors cursor-pointer"
             >
-              Continue <ArrowRight class="w-3.5 h-3.5" />
+              下一步 <ArrowRight class="w-3.5 h-3.5" />
             </button>
           {:else}
             <button
@@ -600,7 +600,7 @@
               onclick={finish}
               class="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 px-4 py-1.5 text-xs font-semibold text-slate-950 transition-all cursor-pointer shadow-sm shadow-emerald-950/50"
             >
-              Launch OpenCluely <ArrowRight class="w-3.5 h-3.5" />
+              启动 OpenCluely <ArrowRight class="w-3.5 h-3.5" />
             </button>
           {/if}
         </div>

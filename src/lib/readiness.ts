@@ -14,7 +14,7 @@ const PROVIDER_LABELS: Record<LlmProviderId, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic',
   ollama: 'Ollama',
-  custom: 'Custom',
+  custom: '自定义接口',
 };
 
 const READY_STATUS: FeatureReadiness = {
@@ -37,8 +37,8 @@ export function checkVoiceReadiness(
         if (!spec?.installed) {
           return {
             ready: false,
-            shortReason: 'Voice model not downloaded',
-            message: `Voice model (${settings.whisperModel}) not downloaded. Open Settings -> Audio & Whisper to download it.`,
+            shortReason: '语音模型尚未下载',
+            message: `离线语音模型（${settings.whisperModel}）尚未下载，请前往「偏好设置 → 语音与识别」下载。`,
             needsSettings: true,
           };
         }
@@ -49,8 +49,8 @@ export function checkVoiceReadiness(
       if (!apiKeysConfigured.groq) {
         return {
           ready: false,
-          shortReason: 'Groq API key not set',
-          message: 'Groq API key not set for Voice. Add it in Settings -> AI Models or switch to Offline Voice.',
+          shortReason: '未配置 Groq API 密钥',
+          message: '语音识别所需的 Groq 密钥未配置，请在「偏好设置 → AI 模型」添加或改用本地离线语音。',
           needsSettings: true,
         };
       }
@@ -59,8 +59,8 @@ export function checkVoiceReadiness(
       if (!apiKeysConfigured.deepgram) {
         return {
           ready: false,
-          shortReason: 'Deepgram API key not set',
-          message: 'Deepgram API key not set. Add it in Settings -> Audio & Whisper.',
+          shortReason: '未配置 Deepgram 密钥',
+          message: 'Deepgram 语音密钥未配置，请在「偏好设置 → 语音与识别」中添加。',
           needsSettings: true,
         };
       }
@@ -69,16 +69,16 @@ export function checkVoiceReadiness(
       if (!apiKeysConfigured.azure_speech) {
         return {
           ready: false,
-          shortReason: 'Azure Speech key not set',
-          message: 'Azure Speech key not set. Add it in Settings -> Audio & Whisper.',
+          shortReason: '未配置 Azure 语音密钥',
+          message: 'Azure 语音密钥未配置，请在「偏好设置 → 语音与识别」中添加。',
           needsSettings: true,
         };
       }
       if (!apiKeysConfigured.azure_region) {
         return {
           ready: false,
-          shortReason: 'Azure Region not set',
-          message: 'Azure Speech region not set (e.g. eastus). Add it in Settings -> Audio & Whisper.',
+          shortReason: '未配置 Azure 区域',
+          message: 'Azure 语音区域未配置（例如 eastus），请在「偏好设置 → 语音与识别」中添加。',
           needsSettings: true,
         };
       }
@@ -108,8 +108,8 @@ export function checkAiReadiness(
   if (candidates.length === 0) {
     return {
       ready: false,
-      shortReason: 'No AI provider enabled',
-      message: 'No AI provider enabled. Set one in Settings -> AI Models.',
+      shortReason: '未启用任何 AI 服务商',
+      message: '尚未启用任何 AI 服务商，请在「偏好设置 → AI 模型」中配置。',
       needsSettings: true,
     };
   }
@@ -128,8 +128,8 @@ export function checkAiReadiness(
   const primary = PROVIDER_LABELS[candidates[0].provider] ?? candidates[0].provider;
   return {
     ready: false,
-    shortReason: `${primary} API key not set`,
-    message: `AI API key not set (${primary}). Open Settings -> AI Models to add a key or enable Ollama.`,
+    shortReason: `未配置 ${primary} API 密钥`,
+    message: `尚未配置 AI 密钥（${primary}）。请打开「偏好设置 → AI 模型」添加密钥、配置 DeepSeek 或启用本地 Ollama。`,
     needsSettings: true,
   };
 }
@@ -144,6 +144,11 @@ export function errorNeedsSettingsAction(err: string): boolean {
     lower.includes('not set') ||
     lower.includes('all ai routes failed') ||
     lower.includes('401') ||
-    lower.includes('403')
+    lower.includes('403') ||
+    err.includes('设置') ||
+    err.includes('密钥') ||
+    err.includes('未下载') ||
+    err.includes('未配置') ||
+    err.includes('未启用')
   );
 }

@@ -44,7 +44,7 @@ describe('DropdownMenu & CommandPill interactive flow', () => {
 
     const getSkillTrigger = () =>
       Array.from(target.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('DSA')
+        b.textContent?.includes('算法')
       ) as HTMLButtonElement;
 
     // 1. Open skill dropdown and pick an option even when collapsePopoversTick > 0!
@@ -53,7 +53,7 @@ describe('DropdownMenu & CommandPill interactive flow', () => {
     expect(target.querySelector('[role="listbox"]')).not.toBeNull();
 
     const sysDesignOpt = Array.from(target.querySelectorAll('[role="option"]')).find((b) =>
-      b.textContent?.includes('System Design')
+      b.textContent?.includes('系统设计')
     ) as HTMLButtonElement;
     sysDesignOpt.click();
     flushSync();
@@ -105,19 +105,19 @@ describe('SettingsDrawer tabs & API key UI', () => {
         b.textContent?.includes(label)
       ) as HTMLButtonElement;
 
-    findTab('Audio & Whisper').click();
+    findTab('语音与识别').click();
     flushSync();
-    expect(target.textContent).toContain('Voice Recognition Engine');
+    expect(target.textContent).toContain('语音识别引擎');
 
-    findTab('Skills & Profile').click();
+    findTab('模式与资料').click();
     flushSync();
-    expect(target.textContent).toContain('Your Resume & Role Context');
+    expect(target.textContent).toContain('个人背景 / 汇报资料上下文');
 
-    findTab('Stealth & Keys').click();
+    findTab('隐身与快捷键').click();
     flushSync();
-    expect(target.textContent).toContain('Global Shortcuts');
+    expect(target.textContent).toContain('全局快捷键');
 
-    findTab('AI Models').click();
+    findTab('AI 模型').click();
     flushSync();
     expect(target.textContent).toContain('Google Gemini');
     expect(target.textContent).toContain('OpenAI');
@@ -127,7 +127,7 @@ describe('SettingsDrawer tabs & API key UI', () => {
     geminiInput.value = 'test-gemini-key';
     geminiInput.dispatchEvent(new Event('input', { bubbles: true }));
     const saveBtn = Array.from(target.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Save'
+      (b) => b.textContent?.trim() === '保存'
     ) as HTMLButtonElement;
     saveBtn.click();
     flushSync();
@@ -171,39 +171,39 @@ describe('Onboarding Step 2 API key setup', () => {
 
     expect(target.textContent).toContain('@OpenCluely V2');
     expect(target.querySelector('.opaque-mode')).not.toBeNull();
-    expect(target.textContent).toContain('Initializing Invisible Copilot');
-    expect(target.textContent).toContain('1,229 stars');
-    expect(target.textContent).toContain('10,626 downloads');
+    expect(target.textContent).toContain('正在初始化隐形 AI 副驾驶');
+    expect(target.textContent).toContain('1,229 星标');
+    expect(target.textContent).toContain('10,626 次下载');
     const skipBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Skip')
+      b.textContent?.includes('跳过')
     ) as HTMLButtonElement;
     skipBtn.click();
     flushSync();
-    expect(target.textContent).toContain('Invisible on Screen Share');
-    expect(target.textContent).toContain('Invisible Audio Input');
-    expect(target.textContent).toContain('Stealth Screen & Focus');
-    expect(target.textContent).toContain('Snip & Code Auto-Type');
+    expect(target.textContent).toContain('共享屏幕完全隐身');
+    expect(target.textContent).toContain('离线双路语音');
+    expect(target.textContent).toContain('防录屏与防切屏');
+    expect(target.textContent).toContain('识图与自动输入');
 
-    const repoBadge = target.querySelector('button[title="Open TechyCSR/OpenCluely on GitHub"]') as HTMLButtonElement;
+    const repoBadge = target.querySelector('button[title="在 GitHub 上打开 TechyCSR/OpenCluely"]') as HTMLButtonElement;
     expect(repoBadge.textContent).toContain('1,229');
     expect(repoBadge.textContent).toContain('10,626');
     repoBadge.click();
     expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/TechyCSR/OpenCluely');
 
     const continueBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Continue')
+      b.textContent?.includes('下一步')
     ) as HTMLButtonElement;
     continueBtn.click();
     flushSync();
 
-    expect(target.textContent).toContain('gemini API Key');
+    expect(target.textContent).toContain('gemini API 密钥');
     const keyInput = target.querySelector('input[type="password"]') as HTMLInputElement;
     keyInput.value = 'AIza-demo-test-key';
     keyInput.dispatchEvent(new Event('input', { bubbles: true }));
     flushSync();
 
     const saveKeyBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Save Key')
+      b.textContent?.includes('保存密钥')
     ) as HTMLButtonElement;
     saveKeyBtn.click();
     flushSync();
@@ -256,8 +256,8 @@ describe('AnswerDeck auto-type Play/Pause/End & Pill settings click', () => {
     flushSync();
 
     expect(target.textContent).toContain('4/10');
-    const pauseBtn = target.querySelector('button[title="Pause auto-typing"]') as HTMLButtonElement;
-    const stopBtn = target.querySelector('button[title="End auto-typing (Esc)"]') as HTMLButtonElement;
+    const pauseBtn = target.querySelector('button[title="暂停自动输入"]') as HTMLButtonElement;
+    const stopBtn = target.querySelector('button[title="停止自动输入 (Esc)"]') as HTMLButtonElement;
     expect(pauseBtn).not.toBeNull();
     expect(stopBtn).not.toBeNull();
     pauseBtn.click();
@@ -295,8 +295,8 @@ describe('AnswerDeck auto-type Play/Pause/End & Pill settings click', () => {
     });
     flushSync();
 
-    expect(pausedTarget.textContent).toContain('Paused');
-    const playBtn = pausedTarget.querySelector('button[title="Resume auto-typing (Play)"]') as HTMLButtonElement;
+    expect(pausedTarget.textContent).toContain('已暂停');
+    const playBtn = pausedTarget.querySelector('button[title="继续自动输入"]') as HTMLButtonElement;
     expect(playBtn).not.toBeNull();
     playBtn.click();
     expect(onResumeAutoType).toHaveBeenCalledTimes(1);
@@ -341,14 +341,14 @@ describe('AnswerDeck auto-type Play/Pause/End & Pill settings click', () => {
     flushSync();
 
     const skillBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('DSA')
+      b.textContent?.includes('算法')
     ) as HTMLButtonElement;
     skillBtn.click();
     flushSync();
     expect(target.querySelector('[role="listbox"]')).not.toBeNull();
 
     const settingsBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.title.includes('Settings & API Keys')
+      b.title.includes('偏好设置与 API 密钥')
     ) as HTMLButtonElement;
     settingsBtn.click();
     flushSync();
@@ -356,7 +356,7 @@ describe('AnswerDeck auto-type Play/Pause/End & Pill settings click', () => {
     expect(target.querySelector('[role="listbox"]')).toBeNull();
 
     const snipBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.title.includes('Select region snip')
+      b.title.includes('框选区域并解答')
     ) as HTMLButtonElement;
     snipBtn.click();
     flushSync();
@@ -431,37 +431,37 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     expect(target.textContent).toContain('Use two pointers.');
-    expect(target.textContent).toContain('Snip');
-    expect(target.textContent).toContain('Analyzing context & generating answer...');
-    expect(target.textContent).toContain('Code Sidebar');
+    expect(target.textContent).toContain('框选');
+    expect(target.textContent).toContain('正在分析上下文并生成回答...');
+    expect(target.textContent).toContain('代码侧栏');
     expect(target.textContent).toContain('def two_sum');
     expect(target.querySelector('.prose-hud')?.textContent).not.toContain('def two_sum');
     expect(target.textContent).toContain('2/2 · Chat 2');
     expect(target.textContent).toContain('@TechyCSR');
     expect(target.textContent).toContain('@OpenCluely');
 
-    const prevChatBtn = target.querySelector('button[title="Previous saved chat"]') as HTMLButtonElement;
+    const prevChatBtn = target.querySelector('button[title="上一个对话"]') as HTMLButtonElement;
     prevChatBtn.click();
     expect(onSelectSession).toHaveBeenCalledWith('c1');
 
-    const micBtn = target.querySelector('button[title*="Voice input"]') as HTMLButtonElement;
+    const micBtn = target.querySelector('button[title*="语音输入"]') as HTMLButtonElement;
     micBtn.click();
     expect(onToggleMic).toHaveBeenCalledTimes(1);
 
     const sidebarCopyBtn = Array.from(target.querySelectorAll('aside button')).find((b) =>
-      b.textContent?.trim() === 'Copy'
+      b.textContent?.trim() === '复制'
     ) as HTMLButtonElement;
     sidebarCopyBtn.click();
     expect(onCopyText).toHaveBeenCalledWith('def two_sum(nums, target):\n    return [0, 1]');
 
     const sidebarTypeBtn = Array.from(target.querySelectorAll('aside button')).find((b) =>
-      b.textContent?.trim() === 'Type'
+      b.textContent?.trim() === '输入'
     ) as HTMLButtonElement;
     sidebarTypeBtn.click();
     expect(onAutoTypeText).toHaveBeenCalledWith('def two_sum(nums, target):\n    return [0, 1]');
 
     const toggleCodeBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Code (1)')
+      b.textContent?.includes('代码 (1)')
     ) as HTMLButtonElement;
     toggleCodeBtn.click();
     flushSync();
@@ -473,12 +473,12 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     expect(target.querySelector('.prose-hud')?.textContent).not.toContain('def two_sum');
 
     const newChatBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('New Chat')
+      b.textContent?.includes('新建对话')
     ) as HTMLButtonElement;
     newChatBtn.click();
     expect(onCreateSession).toHaveBeenCalledTimes(1);
 
-    const deleteChatBtn = target.querySelector('button[title="Delete active chat"]') as HTMLButtonElement;
+    const deleteChatBtn = target.querySelector('button[title="删除当前对话"]') as HTMLButtonElement;
     deleteChatBtn.click();
     expect(onDeleteSession).toHaveBeenCalledWith('c2');
 
@@ -559,34 +559,34 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     expect(target.querySelector('button[title="Start from the Onboarding setup screen"]')).toBeNull();
-    const starsBtn = target.querySelector('button[title="Star TechyCSR/OpenCluely on GitHub"]') as HTMLButtonElement;
+    const starsBtn = target.querySelector('button[title="在 GitHub 上为 TechyCSR/OpenCluely 点赞"]') as HTMLButtonElement;
     expect(starsBtn.textContent).toContain('1,229');
     starsBtn.click();
     expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/TechyCSR/OpenCluely');
 
-    const resetBtn = target.querySelector('button[title="Reset all settings to default values"]') as HTMLButtonElement;
+    const resetBtn = target.querySelector('button[title="将所有偏好设置恢复为默认值"]') as HTMLButtonElement;
     resetBtn.click();
     flushSync();
     expect(onResetDefaults).toHaveBeenCalledTimes(1);
-    expect(target.textContent).toContain('All settings restored to factory defaults');
+    expect(target.textContent).toContain('所有设置已恢复为默认值');
 
     const voiceTab = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Audio & Whisper')
+      b.textContent?.includes('语音与识别')
     ) as HTMLButtonElement;
     voiceTab.click();
     flushSync();
 
-    const infoBtn = target.querySelector('button[title="What does this do?"]') as HTMLButtonElement;
+    const infoBtn = target.querySelector('button[title="查看说明"]') as HTMLButtonElement;
     expect(infoBtn).not.toBeNull();
     infoBtn.click();
     flushSync();
-    expect(target.textContent).toContain('convert speech to text privately on your PC with zero API cost');
+    expect(target.textContent).toContain('零接口费用');
 
     const pauseBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Pause')
+      b.textContent?.includes('暂停')
     ) as HTMLButtonElement;
     const cancelBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Cancel')
+      b.textContent?.includes('取消')
     ) as HTMLButtonElement;
     pauseBtn.click();
     cancelBtn.click();
@@ -594,32 +594,32 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     expect(onCancelDownload).toHaveBeenCalledTimes(1);
 
     const logsTab = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Guide & Logs')
+      b.textContent?.includes('指南与日志')
     ) as HTMLButtonElement;
     logsTab.click();
     flushSync();
     expect(onRefreshLogs).toHaveBeenCalledTimes(1);
-    expect(target.textContent).toContain('Quick Start (0 to 10 Workflow)');
+    expect(target.textContent).toContain('快速上手指南');
     expect(target.textContent).toContain('test err');
     expect(target.textContent).toContain('@TechyCSR');
     expect(target.textContent).toContain('@OpenCluely');
 
     const onboardingBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Start from Onboarding')
+      b.textContent?.includes('重新打开引导页')
     ) as HTMLButtonElement;
     onboardingBtn.click();
     expect(onRestartOnboarding).toHaveBeenCalledTimes(1);
 
     const aboutTab = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.trim() === 'About'
+      b.textContent?.trim() === '关于'
     ) as HTMLButtonElement;
     aboutTab.click();
     flushSync();
     expect(target.textContent).toContain('@OpenCluely V2');
-    expect(target.textContent).toContain('Author & Maintainer');
-    expect(target.textContent).toContain('Website · techycsr.dev');
+    expect(target.textContent).toContain('原作者与维护者');
+    expect(target.textContent).toContain('主页 · techycsr.dev');
     const websiteBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Website · techycsr.dev')
+      b.textContent?.includes('主页 · techycsr.dev')
     ) as HTMLButtonElement;
     websiteBtn.click();
     expect(onOpenUrl).toHaveBeenCalledWith('https://techycsr.dev');
@@ -666,7 +666,7 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     });
     flushSync();
 
-    const skillBtn = Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes('DSA')) as HTMLButtonElement;
+    const skillBtn = Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes('算法')) as HTMLButtonElement;
     const langBtn = Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.includes('C++')) as HTMLButtonElement;
     skillBtn.click();
     flushSync();
@@ -706,13 +706,13 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     const voiceTab = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Audio & Whisper')
+      b.textContent?.includes('语音与识别')
     ) as HTMLButtonElement;
     voiceTab.click();
     flushSync();
 
     const engineBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Offline Voice')
+      b.textContent?.includes('本地离线语音')
     ) as HTMLButtonElement;
     engineBtn.click();
     flushSync();
@@ -777,7 +777,7 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     expect(alert.textContent).toContain('Voice model (small.q5_0) not downloaded');
 
     const settingsBtn = Array.from(alert.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Set in Settings')
+      b.textContent?.includes('去设置中配置')
     ) as HTMLButtonElement;
     settingsBtn.click();
     expect(onDismissFeedback).toHaveBeenCalledTimes(1);
@@ -815,12 +815,12 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     });
     flushSync();
 
-    expect(target.textContent).toContain('Starting in 5s');
-    const skipBtn = target.querySelector('button[title="Start typing immediately"]') as HTMLButtonElement;
+    expect(target.textContent).toContain('5秒后开始');
+    const skipBtn = target.querySelector('button[title="立即开始自动输入"]') as HTMLButtonElement;
     skipBtn.click();
     expect(onResumeAutoType).toHaveBeenCalledTimes(1);
 
-    const stopBtn = target.querySelector('button[title="End auto-typing (Esc)"]') as HTMLButtonElement;
+    const stopBtn = target.querySelector('button[title="停止自动输入 (Esc)"]') as HTMLButtonElement;
     stopBtn.click();
     expect(onStopAutoType).toHaveBeenCalledTimes(1);
 
@@ -853,12 +853,12 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     const skillsTab = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Skills & Profile')
+      b.textContent?.includes('模式与资料')
     ) as HTMLButtonElement;
     skillsTab.click();
     flushSync();
 
-    expect(target.textContent).toContain('Auto-Type Countdown (5s)');
+    expect(target.textContent).toContain('自动输入倒计时（5秒）');
 
     unmount(settingsUi);
     target.remove();
@@ -893,15 +893,15 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     const skillsTab = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Skills & Profile')
+      b.textContent?.includes('模式与资料')
     ) as HTMLButtonElement;
     skillsTab.click();
     flushSync();
 
-    expect(target.textContent).toContain('Auto-Watch Screen Changes');
-    expect(target.textContent).toContain('Tap-to-Type Mode');
+    expect(target.textContent).toContain('自动监测屏幕变化');
+    expect(target.textContent).toContain('按键逐字输入模式');
     const expBadges = Array.from(target.querySelectorAll('span')).filter(
-      (el) => el.textContent?.trim() === 'Experimental'
+      (el) => el.textContent?.trim() === '实验功能'
     );
     expect(expBadges.length).toBeGreaterThanOrEqual(2);
 
@@ -942,7 +942,7 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
       },
     });
     flushSync();
-    expect(target.querySelector('label[title*="Tap-to-Type"]')).toBeNull();
+    expect(target.querySelector('label[title*="按键逐字输入"]')).toBeNull();
     unmount(hiddenDeck);
     target.innerHTML = '';
 
@@ -971,7 +971,7 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     const tapCheckbox = target.querySelector(
-      'label[title*="Tap-to-Type"] input[type="checkbox"]'
+      'label[title*="按键逐字输入"] input[type="checkbox"]'
     ) as HTMLInputElement;
     expect(tapCheckbox).not.toBeNull();
     expect(tapCheckbox.checked).toBe(false);
@@ -1004,9 +1004,9 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     });
     flushSync();
 
-    expect(target.textContent).toContain('Tap 3/20');
+    expect(target.textContent).toContain('逐字 3/20');
     const activeCheckbox = target.querySelector(
-      'label[title*="Tap-to-Type"] input[type="checkbox"]'
+      'label[title*="按键逐字输入"] input[type="checkbox"]'
     ) as HTMLInputElement;
     expect(activeCheckbox.checked).toBe(true);
     activeCheckbox.click();
@@ -1061,7 +1061,7 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     const pillUpdateBtn = target.querySelector(
-      'button[title*="New version v2.0.4 available"]'
+      'button[title*="发现新版本 v2.0.4"]'
     ) as HTMLButtonElement | null;
     expect(pillUpdateBtn).not.toBeNull();
     pillUpdateBtn!.click();
@@ -1112,17 +1112,17 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     const headerInstall = target.querySelector(
-      'button[title*="New version available"]'
+      'button[title*="发现新版本"]'
     ) as HTMLButtonElement | null;
     expect(headerInstall).not.toBeNull();
-    expect(headerInstall!.textContent).toContain('Install v2.0.4');
+    expect(headerInstall!.textContent).toContain('安装 v2.0.4');
     headerInstall!.click();
     expect(onInstallUpdate).toHaveBeenCalledTimes(1);
 
-    expect(target.textContent).toContain('App Updates');
+    expect(target.textContent).toContain('软件更新');
     expect(target.textContent).toContain('Auto-updater improvements');
     const checkBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Check for Updates')
+      b.textContent?.includes('检查更新')
     ) as HTMLButtonElement | undefined;
     expect(checkBtn).toBeDefined();
     checkBtn!.click();
@@ -1168,9 +1168,9 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     });
     flushSync();
 
-    expect(target.textContent).toContain('Updating 50%');
+    expect(target.textContent).toContain('正在更新 50%');
     const cancelBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Cancel Download')
+      b.textContent?.includes('取消下载')
     ) as HTMLButtonElement | undefined;
     expect(cancelBtn).toBeDefined();
     cancelBtn!.click();
@@ -1215,10 +1215,10 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     const headerCheckBtn = target.querySelector(
-      'button[title="Check for the latest OpenCluely version"]'
+      'button[title="检查 OpenCluely 最新版本"]'
     ) as HTMLButtonElement | null;
     expect(headerCheckBtn).not.toBeNull();
-    expect(headerCheckBtn!.textContent).toContain('Check Updates');
+    expect(headerCheckBtn!.textContent).toContain('检查更新');
     headerCheckBtn!.click();
     expect(onCheckForUpdate).toHaveBeenCalledTimes(2);
 

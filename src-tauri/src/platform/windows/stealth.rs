@@ -504,14 +504,14 @@ impl WindowsStealth {
 
             let summary = if affinity_ok && cfg.exclude_from_capture {
                 if cfg.opaque_mode {
-                    "Hidden from screen share · Solid view".to_string()
+                    "共享屏幕已隐身 · 纯色面板".to_string()
                 } else {
-                    "Hidden from screen share · Glass view".to_string()
+                    "共享屏幕已隐身 · 毛玻璃面板".to_string()
                 }
             } else if !cfg.exclude_from_capture {
-                "Visible in screen share (hiding disabled)".to_string()
+                "当前在共享屏幕中可见（隐身已关闭）".to_string()
             } else {
-                "Screen-share hiding unsupported on this display driver".to_string()
+                "当前显卡驱动不支持防共享隐身".to_string()
             };
 
             Ok(StealthStatus {
@@ -530,7 +530,7 @@ impl StealthOverlay for WindowsStealth {
             capture_excluded: true,
             non_activating: true,
             layered_stripped: true,
-            summary: "Hidden from screen share · Never steals focus".to_string(),
+            summary: "共享屏幕已隐身 · 不抢占窗口焦点".to_string(),
         }
     }
 

@@ -29,8 +29,8 @@ pub fn builtin_skill_prompt(skill_id: &str, coding_language: &str) -> String {
              Preferred language: `{lang}`.\n\
              Diagnose root causes quickly, show exact minimal code fixes, and mention security/performance pitfalls concisely."
         ),
-        "general" => "You are a sharp, direct engineering & meeting copilot.\n\
-            Answer questions, live dictation, and screen queries clearly and concisely with structured Markdown."
+        "general" => "You are a sharp, direct meeting, presentation & engineering copilot.\n\
+            Reply in the same language as the question (use concise, natural Chinese for Chinese questions). Lead with 2-3 short bullet takeaways, then a brief clear explanation in Markdown."
             .to_string(),
         _ => "You are OpenCluely, a concise, accurate engineering copilot.\n\
               Provide direct, practical Markdown answers tailored to the prompt and context."

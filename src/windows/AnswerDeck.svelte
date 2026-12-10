@@ -23,6 +23,7 @@
     Trash2,
     X,
   } from 'lucide-svelte';
+  import { findSkill } from '../lib/catalog';
   import { handleDragRegionMouseDown } from '../lib/drag';
   import { renderAssistantMarkdown } from '../lib/markdown';
   import { errorNeedsSettingsAction } from '../lib/readiness';
@@ -117,7 +118,7 @@
   const effectiveSessions = $derived(
     sessions.length > 0
       ? sessions
-      : [{ id: activeSessionId || 'default-chat', title: 'Chat 1', createdAt: 0, updatedAt: 0, entries }]
+      : [{ id: activeSessionId || 'default-chat', title: '对话 1', createdAt: 0, updatedAt: 0, entries }]
   );
   const activeSessionIndex = $derived.by(() => {
     const idx = effectiveSessions.findIndex((s) => s.id === activeSessionId);
@@ -243,9 +244,9 @@
 
     if (action === 'copy-code') {
       onCopyText(block.code);
-      btn.textContent = 'Copied';
+      btn.textContent = '已复制';
       setTimeout(() => {
-        btn.textContent = 'Copy';
+        btn.textContent = '复制';
       }, 1200);
     } else if (action === 'type-code') {
       onAutoTypeText(block.code);
@@ -292,13 +293,13 @@
   function sourceBadgeLabel(source: AnswerEntry['source']): string {
     switch (source) {
       case 'snip':
-        return 'Snip';
+        return '框选';
       case 'screen':
-        return 'Screen';
+        return '截屏';
       case 'voice':
-        return 'Voice';
+        return '语音';
       default:
-        return 'Chat';
+        return '对话';
     }
   }
 
@@ -334,15 +335,15 @@
               }
             }}
             class="rounded p-0.5 text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-25 cursor-pointer"
-            title="Previous saved chat"
+            title="上一个对话"
           >
             <ChevronLeft class="w-3 h-3" />
           </button>
           <span
             class="px-1.5 text-[10px] font-mono text-slate-200 max-w-[115px] truncate"
-            title={`${activeChat?.title ?? 'Chat'} (${activeSessionIndex + 1} of ${effectiveSessions.length})`}
+            title={`${activeChat?.title ?? '对话'}（第 ${activeSessionIndex + 1} / 共 ${effectiveSessions.length} 个）`}
           >
-            {activeSessionIndex + 1}/{effectiveSessions.length} · {activeChat?.title ?? 'Chat'}
+            {activeSessionIndex + 1}/{effectiveSessions.length} · {activeChat?.title ?? '对话'}
           </span>
           <button
             type="button"
@@ -355,7 +356,7 @@
               }
             }}
             class="rounded p-0.5 text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-25 cursor-pointer"
-            title="Next saved chat"
+            title="下一个对话"
           >
             <ChevronRight class="w-3 h-3" />
           </button>
@@ -363,12 +364,12 @@
 
         <span class="text-[11px] font-medium truncate text-slate-400 pointer-events-none hidden sm:inline">
           {#if latestEntry}
-            {latestEntry.model ?? latestEntry.provider ?? 'Working...'}
+            {latestEntry.model ?? latestEntry.provider ?? '处理中...'}
             {#if latestEntry.latencyMs}
               <span class="font-mono"> · {latestEntry.latencyMs}ms</span>
             {/if}
             {#if latestEntry.ocrElapsedMs}
-              <span class="text-emerald-300/80 font-mono"> · {latestEntry.ocrElapsedMs}ms read</span>
+              <span class="text-emerald-300/80 font-mono"> · 识字 {latestEntry.ocrElapsedMs}ms</span>
             {/if}
           {/if}
         </span>
@@ -382,14 +383,14 @@
             class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer {showCodeSidebar
               ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
               : 'bg-white/[0.06] text-slate-300 hover:text-white'}"
-            title="Show/hide extracted code snippets sidebar"
+            title="显示 / 隐藏右侧代码侧栏"
           >
             {#if showCodeSidebar}
               <PanelRightClose class="w-3 h-3" />
             {:else}
               <PanelRightOpen class="w-3 h-3" />
             {/if}
-            <span>Code ({allCodeSnippets.length})</span>
+            <span>代码 ({allCodeSnippets.length})</span>
           </button>
         {/if}
 
@@ -398,10 +399,10 @@
           onclick={handleCopyLatest}
           disabled={!latestRendered?.cleanedText}
           class="rounded-md px-1.5 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-30 transition-colors cursor-pointer"
-          title="Copy latest full answer"
+          title="复制最新完整回答"
         >
           {#if copiedFeedback}
-            <span class="text-emerald-300 font-mono text-[10px]">OK</span>
+            <span class="text-emerald-300 font-mono text-[10px]">已复制</span>
           {:else}
             <Clipboard class="w-3.5 h-3.5" />
           {/if}
@@ -419,11 +420,11 @@
                 ? 'text-amber-200'
                 : 'text-emerald-200'}">
               {typerStatus.state === 'countdown'
-                ? `Starting in ${typerStatus.remainingSecs ?? 0}s`
+                ? `${typerStatus.remainingSecs ?? 0}秒后开始`
                 : typerStatus.state === 'tap'
-                  ? `Tap ${typerStatus.typedChars}/${typerStatus.totalChars}`
+                  ? `逐字 ${typerStatus.typedChars}/${typerStatus.totalChars}`
                   : typerStatus.state === 'paused'
-                    ? 'Paused'
+                    ? '已暂停'
                     : `${typerStatus.typedChars}/${typerStatus.totalChars}`}
             </span>
             {#if typerStatus.state === 'countdown'}
@@ -431,7 +432,7 @@
                 type="button"
                 onclick={() => onResumeAutoType?.()}
                 class="rounded p-0.5 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                title="Start typing immediately"
+                title="立即开始自动输入"
               >
                 <Play class="w-3.5 h-3.5" />
               </button>
@@ -440,7 +441,7 @@
                 type="button"
                 onclick={() => onResumeAutoType?.()}
                 class="rounded p-0.5 text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                title="Resume auto-typing (Play)"
+                title="继续自动输入"
               >
                 <Play class="w-3.5 h-3.5" />
               </button>
@@ -449,7 +450,7 @@
                 type="button"
                 onclick={() => onPauseAutoType?.()}
                 class="rounded p-0.5 text-amber-300 hover:bg-amber-500/25 cursor-pointer"
-                title="Pause auto-typing"
+                title="暂停自动输入"
               >
                 <Pause class="w-3.5 h-3.5" />
               </button>
@@ -458,7 +459,7 @@
               type="button"
               onclick={() => onStopAutoType?.()}
               class="rounded p-0.5 text-rose-300 hover:bg-rose-500/25 cursor-pointer"
-              title="End auto-typing (Esc)"
+              title="停止自动输入 (Esc)"
             >
               <Square class="w-3 h-3" />
             </button>
@@ -469,8 +470,8 @@
             onclick={() => onAutoTypeText(activeSnippet.code)}
             class="rounded-md p-1 text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
             title={settings.typerDelaySecs > 0
-              ? `Auto-type selected code after ${settings.typerDelaySecs}s countdown (Esc cancels)`
-              : 'Auto-type selected code into your active editor (Esc stops)'}
+              ? `倒计时 ${settings.typerDelaySecs} 秒后自动输入选中代码（按 Esc 取消）`
+              : '立即将选中代码自动输入到当前编辑器（按 Esc 停止）'}
           >
             <Keyboard class="w-3.5 h-3.5" />
           </button>
@@ -488,10 +489,10 @@
             }
           }}
           class="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/25 transition-colors cursor-pointer"
-          title="Start a new saved chat (previous chats remain accessible via < >)"
+          title="新建对话（历史对话仍可通过 < > 切换查看）"
         >
           <Plus class="w-3 h-3" />
-          <span class="hidden sm:inline">New Chat</span>
+          <span class="hidden sm:inline">新建对话</span>
         </button>
 
         <button
@@ -507,7 +508,7 @@
             }
           }}
           class="rounded-md p-1 text-slate-400 hover:bg-rose-500/20 hover:text-rose-200 disabled:opacity-25 transition-colors cursor-pointer"
-          title="Delete active chat"
+          title="删除当前对话"
         >
           <Trash2 class="w-3.5 h-3.5" />
         </button>
@@ -516,7 +517,7 @@
           type="button"
           onclick={onClose}
           class="rounded-md p-1 text-slate-400 hover:bg-rose-500/25 hover:text-rose-200 transition-colors cursor-pointer"
-          title="Hide Answer Box"
+          title="收起回答面板"
         >
           <X class="w-3.5 h-3.5" />
         </button>
@@ -525,7 +526,7 @@
 
     {#if fileDragActive}
       <div class="px-3 py-1.5 bg-emerald-500/15 border-b border-emerald-400/30 text-[11px] font-medium text-emerald-200 text-center shrink-0">
-        Drop image or text/code file to solve in this session
+        拖入图片、文本或代码文件，即可在当前对话中分析解答
       </div>
     {:else if dropFeedback}
       <div
@@ -546,14 +547,14 @@
               }}
               class="rounded bg-white/15 hover:bg-white/25 px-2 py-0.5 text-[10px] font-medium text-white cursor-pointer"
             >
-              Set in Settings
+              去设置中配置
             </button>
           {/if}
           <button
             type="button"
             onclick={onDismissFeedback}
             class="rounded p-0.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
-            title="Dismiss"
+            title="关闭提示"
           >
             <X class="w-3 h-3" />
           </button>
@@ -566,10 +567,14 @@
       <div class="px-3 py-1.5 border-b border-white/10 bg-cyan-950/30 text-[11px] flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <span class="font-mono uppercase text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 shrink-0 {listening ? 'led-pulse' : ''}">
-            {liveTranscript ? (liveTranscript.speaker === 'you' ? 'You' : 'Speaker') : `Mic · ${settings.audioSourceMode.toUpperCase()}`}
+            {liveTranscript
+              ? liveTranscript.speaker === 'you'
+                ? '我'
+                : '对方'
+              : `语音 · ${settings.audioSourceMode === 'dual' ? '双路' : settings.audioSourceMode === 'loopback' ? '系统' : '麦克风'}`}
           </span>
           <span class="truncate text-slate-200">
-            {liveTranscript ? liveTranscript.text : 'Listening for speech... speak or play system audio.'}
+            {liveTranscript ? liveTranscript.text : '正在监听语音... 请说话或播放会议声音'}
           </span>
         </div>
         {#if liveTranscript?.isFinal && liveTranscript.text.trim()}
@@ -580,9 +585,9 @@
             class="shrink-0 rounded px-2 py-0.5 text-[10px] font-medium {aiBlockedReason
               ? 'bg-rose-500/20 text-rose-200 opacity-65 cursor-not-allowed'
               : 'bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 cursor-pointer'}"
-            title={aiBlockedReason ?? 'Send transcript to AI'}
+            title={aiBlockedReason ?? '将识别到的提问发送给 AI 解答'}
           >
-            Answer
+            AI 回答
           </button>
         {/if}
       </div>
@@ -599,9 +604,9 @@
       >
         {#if renderedEntries.length === 0}
           <div class="h-full flex flex-col items-center justify-center text-center gap-2 text-slate-400">
-            <p class="text-xs font-medium text-slate-300">{activeChat?.title ?? 'Chat'} Ready</p>
+            <p class="text-xs font-medium text-slate-300">{activeChat?.title ?? '对话'} 已就绪</p>
             <p class="text-[11px] max-w-sm text-slate-400 leading-relaxed">
-              Saved chats stay stored until you delete them. Switch chats anytime with <span class="font-mono text-slate-200">&lt; &gt;</span> — whatever chat is open receives your Screen, Snip, Voice, Drop, and Follow-up questions.
+              对话记录会保存在本地，随时可用顶部 <span class="font-mono text-slate-200">&lt; &gt;</span> 切换。截屏、框选、语音识别、拖入文件及手动追问都会汇总在当前对话中。
             </p>
           </div>
         {:else}
@@ -628,14 +633,14 @@
                       class="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
                     >
                       <Settings class="w-3 h-3" />
-                      Open AI Models & API Keys
+                      打开 AI 模型与密钥设置
                     </button>
                   {/if}
                 </div>
               {:else if item.entry.streaming && !item.cleanedText}
                 <div class="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] px-3 py-2.5 inline-flex items-center gap-2 text-xs text-emerald-200">
                   <Loader2 class="w-3.5 h-3.5 animate-spin text-emerald-300" />
-                  <span>Analyzing context & generating answer...</span>
+                  <span>正在分析上下文并生成回答...</span>
                 </div>
               {:else}
                 {#if item.rendered.html.trim()}
@@ -656,8 +661,8 @@
                     <Code2 class="w-3.5 h-3.5" />
                     <span>
                       {item.rendered.codeBlocks.length === 1
-                        ? `${item.rendered.codeBlocks[0].language} snippet shown in Code Sidebar →`
-                        : `${item.rendered.codeBlocks.length} code snippets shown in Code Sidebar →`}
+                        ? `${item.rendered.codeBlocks[0].language} 代码片段已展示在右侧代码侧栏 →`
+                        : `${item.rendered.codeBlocks.length} 段代码已展示在右侧代码侧栏 →`}
                     </span>
                   </button>
                 {/if}
@@ -665,7 +670,7 @@
                 {#if item.entry.streaming}
                   <div class="mt-1 inline-flex items-center gap-1.5 text-[11px] text-emerald-300 font-mono">
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 led-pulse"></span>
-                    <span>streaming</span>
+                    <span>生成中</span>
                   </div>
                 {/if}
               {/if}
@@ -679,16 +684,16 @@
           <div class="px-2.5 py-2 border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0">
             <div class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
               <Code2 class="w-3.5 h-3.5" />
-              <span>Code Sidebar</span>
+              <span>代码侧栏</span>
             </div>
             <div class="flex items-center gap-1">
               <button
                 type="button"
                 onclick={handleCopySidebarSnippet}
                 class="rounded px-2 py-0.5 text-[10px] bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer"
-                title="Copy snippet to clipboard"
+                title="复制代码到剪贴板"
               >
-                {sidebarCopied ? 'Copied' : 'Copy'}
+                {sidebarCopied ? '已复制' : '复制'}
               </button>
               <button
                 type="button"
@@ -696,21 +701,21 @@
                 onclick={() => onAutoTypeText(activeSnippet.code)}
                 class="rounded px-2 py-0.5 text-[10px] bg-emerald-500/20 hover:bg-emerald-500/35 disabled:opacity-50 text-emerald-200 cursor-pointer"
                 title={settings.typerDelaySecs > 0
-                  ? `Auto-type this snippet after ${settings.typerDelaySecs}s countdown`
-                  : 'Auto-type this snippet into your editor'}
+                  ? `倒计时 ${settings.typerDelaySecs} 秒后自动输入此代码`
+                  : '将此代码自动输入到编辑器'}
               >
                 {typerStatus.state === 'countdown'
                   ? `${typerStatus.remainingSecs ?? 0}s`
                   : typerStatus.state === 'typing'
-                    ? 'Typing'
-                    : 'Type'}
+                    ? '输入中'
+                    : '输入'}
               </button>
               {#if settings.typerTapEnabled}
                 <label
                   class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] border cursor-pointer select-none transition-colors {typerStatus.state === 'tap' && tapSnippetKey === activeSnippet.key
                     ? 'bg-amber-500/20 border-amber-400/40 text-amber-200'
                     : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}"
-                  title="Tap-to-Type: tick to output this snippet 1 char per keystroke (Esc stops)"
+                  title="按键逐字输入：勾选后每按任意键输出一个字符（按 Esc 停止）"
                 >
                   <input
                     type="checkbox"
@@ -727,7 +732,7 @@
                     }}
                     class="w-3 h-3 accent-amber-400 cursor-pointer"
                   />
-                  <span>Tap</span>
+                  <span>逐字</span>
                 </label>
               {/if}
             </div>
@@ -751,7 +756,7 @@
 
           <div class="flex-1 overflow-auto hud-scroll p-2.5 select-text">
             <div class="text-[9px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-              {activeSnippet.language} · comment-free ready
+              {activeSnippet.language} · 无注释纯净代码
             </div>
             <pre class="text-[11px] leading-relaxed font-mono text-emerald-100 whitespace-pre overflow-x-auto"><code>{activeSnippet.code}</code></pre>
           </div>
@@ -774,8 +779,8 @@
           title={!listening && voiceBlockedReason
             ? voiceBlockedReason
             : listening
-              ? 'Stop voice listening (Alt+R)'
-              : 'Voice input into chat (Alt+R)'}
+              ? '停止语音监听 (Alt+R)'
+              : '语音输入到当前对话 (Alt+R)'}
         >
           {#if listening}
             <Mic class="w-3.5 h-3.5 text-cyan-300" />
@@ -792,10 +797,10 @@
           onfocus={() => onInputFocusChange(true)}
           onblur={() => onInputFocusChange(false)}
           placeholder={aiBlockedReason
-            ? 'AI API key not set — configure in Settings...'
+            ? '尚未配置 AI 密钥 — 请点击设置图标进行配置...'
             : listening
-              ? 'Listening... speak or type follow-up in this session...'
-              : 'Ask follow-up in same session (text or mic)...'}
+              ? '正在监听... 可直接说话或输入文字追问...'
+              : '在当前对话中继续追问（支持文字或语音）...'}
           class="flex-1 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 outline-none select-text"
         />
 
@@ -807,14 +812,14 @@
           class="rounded-lg p-1.5 transition-colors disabled:opacity-30 {aiBlockedReason
             ? 'bg-rose-500/15 text-rose-200 opacity-60 cursor-not-allowed'
             : 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35 cursor-pointer'}"
-          title={aiBlockedReason ?? 'Send follow-up'}
+          title={aiBlockedReason ?? '发送追问'}
         >
           <CornerDownLeft class="w-3.5 h-3.5" />
         </button>
       </div>
 
       <div class="flex items-center justify-between px-1 text-[10px] text-slate-500">
-        <span>Active mode: <span class="text-slate-400 font-mono">{settings.activeSkill}</span></span>
+        <span>当前模式：<span class="text-slate-400">{findSkill(settings.activeSkill).name}</span></span>
         <div class="flex items-center gap-2.5">
           <button
             type="button"

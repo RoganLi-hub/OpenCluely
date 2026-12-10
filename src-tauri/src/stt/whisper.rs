@@ -225,12 +225,15 @@ impl WhisperEngine {
         } else {
             params.set_detect_language(false);
             params.set_language(Some(match normalized_lang.as_str() {
+                "zh" | "chinese" | "zh-cn" => "zh",
                 "en" | "english" => "en",
+                "ja" | "japanese" => "ja",
+                "ko" | "korean" => "ko",
                 "hi" | "hindi" => "hi",
                 "es" | "spanish" => "es",
                 "fr" | "french" => "fr",
                 "de" | "german" => "de",
-                _ => "en",
+                _ => "zh",
             }));
         }
 

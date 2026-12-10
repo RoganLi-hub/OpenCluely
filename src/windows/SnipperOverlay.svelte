@@ -125,7 +125,7 @@
   class="fixed inset-0 bg-black/35 cursor-crosshair select-none touch-none"
 >
   <div class="fixed top-4 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-[#0b0d12]/90 px-4 py-1.5 text-[11px] font-mono text-slate-200 pointer-events-none shadow-lg">
-    Drag across region to capture & solve · Esc or Right-Click to cancel
+    拖动鼠标框选需要识别并解答的区域 · 按 Esc 或右键取消
   </div>
 
   {#if dragging && selection.width > 4 && selection.height > 4}

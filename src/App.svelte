@@ -53,7 +53,7 @@
     captureExcluded: true,
     nonActivating: true,
     layeredStripped: false,
-    summary: 'Initializing Windows stealth...',
+    summary: '正在初始化 Windows 隐身保护...',
   });
   let apiKeysConfigured = $state<Record<string, boolean>>({});
   let whisperModels = $state<WhisperModelSpec[]>([]);
@@ -65,7 +65,7 @@
   let chatSessions = $state<ChatSession[]>([
     {
       id: 'default-chat',
-      title: 'Chat 1',
+      title: '对话 1',
       createdAt: Date.now(),
       updatedAt: Date.now(),
       entries: [],
@@ -174,7 +174,7 @@
         profile = nextProfile;
         await hud.saveCandidateProfile(nextProfile);
         const fileName = firstPath.split(/[/\\]/).pop() ?? 'file';
-        showDropFeedback(`Loaded resume from ${fileName}`);
+        showDropFeedback(`已从 ${fileName} 导入背景资料`);
       } else if (surface === 'pill' || surface === 'answer') {
         await hud.solveDroppedFile(firstPath);
       }

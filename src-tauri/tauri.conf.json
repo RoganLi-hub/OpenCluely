@@ -99,7 +99,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "publisher": "TechyCSR",
     "copyright": "MIT License - TechyCSR",
     "icon": [

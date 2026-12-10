@@ -38,7 +38,7 @@ export const defaultSettings: AppSettings = {
   audioSourceMode: 'dual',
   sttEngine: 'local_whisper',
   whisperModel: 'small.q5_0',
-  whisperLanguage: 'en',
+  whisperLanguage: 'zh',
   vadSilenceMs: 1800,
   ocrPreferTextFastPath: true,
   liveWatchEnabled: false,

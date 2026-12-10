@@ -118,7 +118,7 @@
 
   function handleResetDefaults() {
     onResetDefaults?.();
-    resetBanner = 'All settings restored to factory defaults (API keys kept safe).';
+    resetBanner = '所有设置已恢复为默认值（已保存的 API 密钥保持不变）。';
     setTimeout(() => {
       resetBanner = null;
     }, 3500);
@@ -180,13 +180,13 @@
     const raw = (keyInputs[provider] ?? '').trim();
     if (!raw) {
       keyStatusError = true;
-      keyStatus = `Enter a valid ${label} key before clicking Save`;
+      keyStatus = `请先输入有效的 ${label} 密钥再点击保存`;
       return;
     }
     onSaveKey(provider, raw);
     keyInputs[provider] = '';
     keyStatusError = false;
-    keyStatus = `Saved ${label} key in Windows Credential Manager`;
+    keyStatus = `已将 ${label} 密钥加密保存至 Windows 凭据管理器`;
     setTimeout(() => {
       keyStatus = null;
     }, 3200);
@@ -196,7 +196,7 @@
     if (!onVerifyKey) return;
     verifyingProvider = provider;
     keyStatusError = false;
-    keyStatus = `Testing ${label}...`;
+    keyStatus = `正在测试 ${label} 连通性...`;
     try {
       const typed = (keyInputs[provider] ?? '').trim() || undefined;
       const okMsg = await onVerifyKey(provider, typed, baseUrl);
@@ -244,16 +244,16 @@
       <div class="flex items-center gap-2 min-w-0">
         <span class="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0 pointer-events-none"></span>
         <h1 class="text-xs font-semibold tracking-wide uppercase text-slate-200 pointer-events-none shrink-0">
-          Preferences
+          偏好设置
         </h1>
         <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-slate-300 pointer-events-none shrink-0">
-          {stealth.captureExcluded ? 'Invisible on Share' : 'Visible on Share'}
+          {stealth.captureExcluded ? '共享屏幕已隐身' : '共享屏幕可见'}
         </span>
         <button
           type="button"
           onclick={() => onOpenUrl?.(githubStats?.repoUrl ?? 'https://github.com/TechyCSR/OpenCluely')}
           class="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 px-2 py-0.5 text-[10px] font-mono text-amber-200 transition-colors cursor-pointer shrink-0"
-          title="Star TechyCSR/OpenCluely on GitHub"
+          title="在 GitHub 上为 TechyCSR/OpenCluely 点赞"
         >
           <Star class="w-3 h-3 text-amber-300 fill-amber-300" />
           <span>{githubStats ? githubStats.stars.toLocaleString() : 'GitHub'}</span>
@@ -266,20 +266,20 @@
             type="button"
             onclick={() => onInstallUpdate?.()}
             class="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 px-2 py-1 text-[10px] font-medium text-emerald-100 transition-colors cursor-pointer"
-            title="New version available — click to download, install, and restart"
+            title="发现新版本 — 点击下载、安装并重启"
           >
             <Download class="w-3 h-3 text-emerald-300" />
-            <span>Install v{updateState.availableVersion}</span>
+            <span>安装 v{updateState.availableVersion}</span>
           </button>
         {:else if updateState?.status === 'downloading'}
           <div class="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 px-2 py-1 text-[10px] font-mono text-emerald-200">
-            <span>Updating {updateState.percent}%</span>
+            <span>正在更新 {updateState.percent}%</span>
             {#if updateState.canCancel && onCancelUpdate}
               <button
                 type="button"
                 onclick={() => onCancelUpdate?.()}
                 class="rounded p-0.5 hover:bg-white/15 text-slate-300 hover:text-white cursor-pointer"
-                title="Cancel update download"
+                title="取消更新下载"
               >
                 <X class="w-3 h-3" />
               </button>
@@ -287,7 +287,7 @@
           </div>
         {:else if updateState?.status === 'installing'}
           <span class="inline-flex items-center rounded-lg bg-emerald-500/15 border border-emerald-400/30 px-2 py-1 text-[10px] font-mono text-emerald-200 shrink-0">
-            Installing...
+            正在安装...
           </span>
         {:else if onCheckForUpdate}
           <button
@@ -296,19 +296,19 @@
             onclick={() => onCheckForUpdate?.()}
             class="inline-flex items-center gap-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-50 px-2 py-1 text-[10px] font-medium text-slate-200 transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
             title={updateState?.status === 'error'
-              ? (updateState.error ?? 'Update check failed — click to retry')
+              ? (updateState.error ?? '检查更新失败 — 点击重试')
               : updateState?.status === 'up_to_date'
-                ? `On latest version (v${updateState.currentVersion}) — click to check again`
-                : 'Check for the latest OpenCluely version'}
+                ? `已是最新版本（v${updateState.currentVersion}）— 点击再次检查`
+                : '检查 OpenCluely 最新版本'}
           >
             <RefreshCw class="w-3 h-3 {updateState?.status === 'checking' ? 'animate-spin' : ''}" />
             <span>
               {#if updateState?.status === 'checking'}
-                Checking...
+                检查中...
               {:else if updateState?.status === 'up_to_date'}
-                Up to date
+                已是最新
               {:else}
-                Check Updates
+                检查更新
               {/if}
             </span>
           </button>
@@ -318,10 +318,10 @@
             type="button"
             onclick={handleResetDefaults}
             class="inline-flex items-center gap-1 rounded-lg bg-white/10 hover:bg-white/20 px-2 py-1 text-[10px] font-medium text-slate-200 transition-colors cursor-pointer"
-            title="Reset all settings to default values"
+            title="将所有偏好设置恢复为默认值"
           >
             <RotateCcw class="w-3 h-3" />
-            <span>Reset Defaults</span>
+            <span>恢复默认</span>
           </button>
         {/if}
         <button
@@ -330,7 +330,7 @@
           class="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 px-2.5 py-1 text-[11px] font-medium text-rose-200 transition-colors cursor-pointer"
         >
           <Power class="w-3 h-3" />
-          Quit
+          退出
         </button>
         <button
           type="button"
@@ -354,14 +354,14 @@
           onclick={() => (activeTab = 'about')}
           class="shrink-0 rounded bg-white/10 hover:bg-white/20 px-2 py-0.5 text-[10px] font-medium text-white cursor-pointer"
         >
-          About
+          关于
         </button>
       </div>
     {/if}
 
     {#if fileDragActive}
       <div class="px-4 py-1.5 bg-emerald-500/15 border-b border-emerald-400/30 text-[11px] font-medium text-emerald-200 shrink-0">
-        Drop .txt / .md resume file to import into Candidate Profile
+        拖入 .txt / .md 文档以导入个人背景与汇报资料
       </div>
     {:else if dropFeedback}
       <div class="px-4 py-1.5 bg-emerald-500/10 border-b border-emerald-400/20 text-[11px] text-emerald-200 shrink-0">
@@ -372,12 +372,12 @@
     <!-- Navigation Pills -->
     <div class="px-4 py-2 border-b border-white/10 flex items-center gap-1 overflow-x-auto shrink-0">
       {#each [
-        { id: 'models', label: 'AI Models', icon: Cpu },
-        { id: 'voice', label: 'Audio & Whisper', icon: Mic },
-        { id: 'skills', label: 'Skills & Profile', icon: Keyboard },
-        { id: 'stealth', label: 'Stealth & Keys', icon: ShieldCheck },
-        { id: 'logs', label: 'Guide & Logs', icon: BookOpen },
-        { id: 'about', label: 'About', icon: Sparkles },
+        { id: 'models', label: 'AI 模型', icon: Cpu },
+        { id: 'voice', label: '语音与识别', icon: Mic },
+        { id: 'skills', label: '模式与资料', icon: Keyboard },
+        { id: 'stealth', label: '隐身与快捷键', icon: ShieldCheck },
+        { id: 'logs', label: '指南与日志', icon: BookOpen },
+        { id: 'about', label: '关于', icon: Sparkles },
       ] as tab (tab.id)}
         {@const Icon = tab.icon}
         <button
@@ -402,7 +402,7 @@
         <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-2">
             <p class="text-[11px] text-slate-400">
-              Enable ordered fallback providers. Keys save directly into Windows Credential Manager.
+              可勾选启用多路备用模型（按顺序自动容灾）。密钥将直接加密保存在 Windows 凭据管理器中。
             </p>
             {#if keyStatus}
               <span class="text-[10px] font-medium truncate max-w-[320px] {keyStatusError ? 'text-rose-300' : 'text-emerald-300'}">{keyStatus}</span>
@@ -418,7 +418,7 @@
                     <span class="font-medium text-slate-100">{preset?.name ?? route.provider}</span>
                     {#if hasStoredKey}
                       <span class="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
-                        <Check class="w-3 h-3" /> Key Stored
+                        <Check class="w-3 h-3" /> 已存密钥
                       </span>
                     {/if}
                   </div>
@@ -435,7 +435,7 @@
                     }}
                     class="accent-emerald-400"
                   />
-                  <span class="text-[11px] text-slate-300">Active</span>
+                  <span class="text-[11px] text-slate-300">启用</span>
                 </label>
               </div>
 
@@ -453,7 +453,7 @@
                     next.routes[idx].model = trimmed;
                     commit(next);
                   }}
-                  placeholder="Model ID"
+                  placeholder="模型名称（如 deepseek-chat）"
                   class="rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-100 outline-none focus:border-emerald-400/50"
                 />
                 {#if route.provider === 'ollama' || route.provider === 'custom'}
@@ -466,7 +466,7 @@
                         next.routes[idx].baseUrl = e.currentTarget.value.trim();
                         commit(next);
                       }}
-                      placeholder="Base URL"
+                      placeholder="接口地址 Base URL（如 https://api.deepseek.com/v1）"
                       class="flex-1 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-100 outline-none focus:border-emerald-400/50"
                     />
                     {#if route.provider === 'ollama' && onVerifyKey}
@@ -476,7 +476,7 @@
                         onclick={() => void testKeyInput(route.provider, preset?.name ?? route.provider, route.baseUrl)}
                         class="rounded-lg bg-white/10 hover:bg-cyan-500/25 disabled:opacity-40 px-2 py-1.5 text-[11px] text-slate-200 cursor-pointer"
                       >
-                        {verifyingProvider === route.provider ? '...' : 'Test'}
+                        {verifyingProvider === route.provider ? '...' : '测试'}
                       </button>
                     {/if}
                   </div>
@@ -489,7 +489,7 @@
                       onkeydown={(e) => {
                         if (e.key === 'Enter') saveKeyInput(route.provider, preset?.name ?? route.provider);
                       }}
-                      placeholder={hasStoredKey ? '•••••••••••• (enter new to replace)' : 'Paste API Key'}
+                      placeholder={hasStoredKey ? '••••••••••••（输入新密钥以替换）' : '粘贴 API 密钥'}
                       class="flex-1 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-200 outline-none focus:border-emerald-400/50"
                     />
                     <button
@@ -497,7 +497,7 @@
                       onclick={() => saveKeyInput(route.provider, preset?.name ?? route.provider)}
                       class="rounded-lg bg-white/10 hover:bg-emerald-500/25 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 cursor-pointer"
                     >
-                      Save
+                      保存
                     </button>
                     {#if onVerifyKey}
                       <button
@@ -506,7 +506,7 @@
                         onclick={() => void testKeyInput(route.provider, preset?.name ?? route.provider, route.baseUrl)}
                         class="rounded-lg bg-white/10 hover:bg-cyan-500/25 disabled:opacity-40 px-2 py-1.5 text-[11px] text-slate-200 cursor-pointer"
                       >
-                        {verifyingProvider === route.provider ? '...' : 'Test'}
+                        {verifyingProvider === route.provider ? '...' : '测试'}
                       </button>
                     {/if}
                   </div>
@@ -519,26 +519,26 @@
                     value={keyInputs.custom ?? ''}
                     oninput={(e) => (keyInputs.custom = e.currentTarget.value)}
                     onkeydown={(e) => {
-                      if (e.key === 'Enter') saveKeyInput('custom', 'OpenAI-Compatible');
+                      if (e.key === 'Enter') saveKeyInput('custom', 'DeepSeek / 自定义接口');
                     }}
-                    placeholder={hasStoredKey ? '•••••••••••• (enter new to replace)' : 'Optional Bearer API Key'}
+                    placeholder={hasStoredKey ? '••••••••••••（输入新密钥以替换）' : 'Bearer API 密钥（如 DeepSeek 密钥）'}
                     class="flex-1 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-200 outline-none focus:border-emerald-400/50"
                   />
                   <button
                     type="button"
-                    onclick={() => saveKeyInput('custom', 'OpenAI-Compatible')}
+                    onclick={() => saveKeyInput('custom', 'DeepSeek / 自定义接口')}
                     class="rounded-lg bg-white/10 hover:bg-emerald-500/25 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 cursor-pointer"
                   >
-                    Save
+                    保存
                   </button>
                   {#if onVerifyKey}
                     <button
                       type="button"
                       disabled={verifyingProvider === 'custom'}
-                      onclick={() => void testKeyInput('custom', 'OpenAI-Compatible', route.baseUrl)}
+                      onclick={() => void testKeyInput('custom', 'DeepSeek / 自定义接口', route.baseUrl)}
                       class="rounded-lg bg-white/10 hover:bg-cyan-500/25 disabled:opacity-40 px-2 py-1.5 text-[11px] text-slate-200 cursor-pointer"
                     >
-                      {verifyingProvider === 'custom' ? '...' : 'Test'}
+                      {verifyingProvider === 'custom' ? '...' : '测试'}
                     </button>
                   {/if}
                 </div>
@@ -552,22 +552,22 @@
             <div class="flex items-center justify-between">
               <div>
                 <div class="flex items-center gap-1.5 font-medium">
-                  <span>Voice Recognition Engine</span>
-                  <button type="button" onclick={() => toggleInfo('sttEngine')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                  <span>语音识别引擎</span>
+                  <button type="button" onclick={() => toggleInfo('sttEngine')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div class="text-[11px] text-slate-400">Free offline transcription or cloud API</div>
+                <div class="text-[11px] text-slate-400">免费本地离线转写，或接入云端语音接口</div>
               </div>
               <DropdownMenu
                 compact={false}
                 align="right"
                 value={draft.sttEngine}
                 options={[
-                  { id: 'local_whisper', label: 'Offline Voice (No API Key)' },
-                  { id: 'groq_whisper', label: 'Groq Cloud Voice' },
+                  { id: 'local_whisper', label: '本地离线语音（免密钥）' },
+                  { id: 'groq_whisper', label: 'Groq 云端语音' },
                   { id: 'deepgram', label: 'Deepgram Nova-3' },
-                  { id: 'azure_rest', label: 'Azure Speech' },
+                  { id: 'azure_rest', label: 'Azure 语音服务' },
                 ]}
                 onSelect={(id) => {
                   const next = clonePlain(draft);
@@ -578,7 +578,7 @@
             </div>
             {#if openInfoKey === 'sttEngine'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                Choose Offline Voice to convert speech to text privately on your PC with zero API cost, or pick a cloud service if you already have a key.
+                选择“本地离线语音”可在你自己的电脑上私密完成语音转文字，零接口费用、不上传会议录音；也可以选用已有密钥的云端语音服务。
               </p>
             {/if}
           </div>
@@ -587,21 +587,57 @@
             <div class="flex items-center justify-between">
               <div>
                 <div class="flex items-center gap-1.5 font-medium">
-                  <span>Sound Input Source</span>
-                  <button type="button" onclick={() => toggleInfo('audioSource')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                  <span>语音识别语言</span>
+                  <button type="button" onclick={() => toggleInfo('whisperLang')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div class="text-[11px] text-slate-400">Listen to your mic, computer audio, or both</div>
+                <div class="text-[11px] text-slate-400">中文汇报请选“中文”并搭配 Small 或 Large 模型</div>
+              </div>
+              <DropdownMenu
+                compact={false}
+                align="right"
+                value={draft.whisperLanguage}
+                options={[
+                  { id: 'zh', label: '中文 (zh)' },
+                  { id: 'auto', label: '自动识别 (auto)' },
+                  { id: 'en', label: '英语 (en)' },
+                  { id: 'ja', label: '日语 (ja)' },
+                  { id: 'ko', label: '韩语 (ko)' },
+                ]}
+                onSelect={(id) => {
+                  const next = clonePlain(draft);
+                  next.whisperLanguage = id;
+                  commit(next);
+                }}
+              />
+            </div>
+            {#if openInfoKey === 'whisperLang'}
+              <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
+                中文会议与汇报建议固定选择“中文 (zh)”以提升准确率，并下载下方的 small.q5_0 或 large-v3-turbo 多语言模型（base.en 仅支持英文）。
+              </p>
+            {/if}
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="flex items-center gap-1.5 font-medium">
+                  <span>音频采集来源</span>
+                  <button type="button" onclick={() => toggleInfo('audioSource')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
+                    <Info class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div class="text-[11px] text-slate-400">选择监听麦克风、电脑系统声音或双路同时采集</div>
               </div>
               <DropdownMenu
                 compact={false}
                 align="right"
                 value={draft.audioSourceMode}
                 options={[
-                  { id: 'dual', label: 'Both (You + Speaker Audio)' },
-                  { id: 'loopback', label: 'Computer Speaker Only' },
-                  { id: 'mic', label: 'Your Microphone Only' },
+                  { id: 'dual', label: '双路（我方麦克风 + 对方声音）' },
+                  { id: 'loopback', label: '仅电脑系统声音（会议对方）' },
+                  { id: 'mic', label: '仅我的麦克风' },
                 ]}
                 onSelect={(id) => {
                   const next = clonePlain(draft);
@@ -612,7 +648,7 @@
             </div>
             {#if openInfoKey === 'audioSource'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                Pick "Both" for live calls/interviews, "Computer Speaker Only" to capture video/meeting audio, or "Microphone Only" for voice chat.
+                线上汇报或面试推荐选“双路”或“仅电脑系统声音”，即可直接识别腾讯会议里对方的提问；纯语音输入追问可选“仅我的麦克风”。
               </p>
             {/if}
           </div>
@@ -621,12 +657,12 @@
             <div class="flex items-center justify-between gap-4">
               <div>
                 <div class="flex items-center gap-1.5 font-medium">
-                  <span>Pause Wait Time ({draft.vadSilenceMs} ms)</span>
-                  <button type="button" onclick={() => toggleInfo('vadSilence')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                  <span>停顿断句等待时长（{draft.vadSilenceMs} ms）</span>
+                  <button type="button" onclick={() => toggleInfo('vadSilence')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div class="text-[11px] text-slate-400">How long to wait after someone stops talking</div>
+                <div class="text-[11px] text-slate-400">对方说完话后等待多久判定为提问结束</div>
               </div>
               <input
                 type="range"
@@ -644,7 +680,7 @@
             </div>
             {#if openInfoKey === 'vadSilence'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                Higher values wait longer during natural breathing pauses so a question isn't split into two incomplete parts.
+                数值越大，越能容忍对方说话时的自然停顿与换气，避免把一个完整问题截断成两半；数值越小则响应越快。
               </p>
             {/if}
           </div>
@@ -652,20 +688,20 @@
           {#if draft.sttEngine === 'deepgram' || draft.sttEngine === 'azure_rest'}
             <div class="pt-2 border-t border-white/10 space-y-2">
               <div class="flex items-center justify-between text-[11px]">
-                <span class="font-medium">Cloud Speech API Key ({draft.sttEngine === 'deepgram' ? 'Deepgram' : 'Azure Speech'})</span>
+                <span class="font-medium">云端语音 API 密钥（{draft.sttEngine === 'deepgram' ? 'Deepgram' : 'Azure 语音'}）</span>
                 {#if draft.sttEngine === 'deepgram'}
                   {#if apiKeysConfigured.deepgram}
-                    <span class="text-[10px] font-mono text-emerald-300">Key Stored</span>
+                    <span class="text-[10px] font-mono text-emerald-300">已存密钥</span>
                   {/if}
                 {:else}
                   <span class="text-[10px] font-mono {apiKeysConfigured.azure_speech && apiKeysConfigured.azure_region ? 'text-emerald-300' : 'text-amber-300'}">
                     {apiKeysConfigured.azure_speech && apiKeysConfigured.azure_region
-                      ? 'Key & Region Stored'
+                      ? '密钥与区域已保存'
                       : apiKeysConfigured.azure_speech
-                        ? 'Key Stored · Region Missing'
+                        ? '已存密钥 · 缺少区域'
                         : apiKeysConfigured.azure_region
-                          ? 'Region Stored · Key Missing'
-                          : 'Key & Region Needed'}
+                          ? '已存区域 · 缺少密钥'
+                          : '需要配置密钥与区域'}
                   </span>
                 {/if}
               </div>
@@ -675,7 +711,7 @@
                     type="password"
                     value={keyInputs.deepgram ?? ''}
                     oninput={(e) => (keyInputs.deepgram = e.currentTarget.value)}
-                    placeholder="Paste Deepgram API Key"
+                    placeholder="粘贴 Deepgram API 密钥"
                     class="flex-1 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-200 outline-none focus:border-emerald-400/50"
                   />
                   <button
@@ -683,7 +719,7 @@
                     onclick={() => saveKeyInput('deepgram', 'Deepgram')}
                     class="rounded-lg bg-white/10 hover:bg-emerald-500/25 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 cursor-pointer"
                   >
-                    Save
+                    保存
                   </button>
                 </div>
               {:else}
@@ -693,15 +729,15 @@
                       type="password"
                       value={keyInputs.azure_speech ?? ''}
                       oninput={(e) => (keyInputs.azure_speech = e.currentTarget.value)}
-                      placeholder="Azure Speech Key"
+                      placeholder="Azure 语音密钥"
                       class="flex-1 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-200 outline-none focus:border-emerald-400/50"
                     />
                     <button
                       type="button"
-                      onclick={() => saveKeyInput('azure_speech', 'Azure Speech')}
+                      onclick={() => saveKeyInput('azure_speech', 'Azure 语音')}
                       class="rounded-lg bg-white/10 hover:bg-emerald-500/25 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 cursor-pointer"
                     >
-                      Save
+                      保存
                     </button>
                   </div>
                   <div class="flex items-center gap-1.5">
@@ -709,15 +745,15 @@
                       type="text"
                       value={keyInputs.azure_region ?? ''}
                       oninput={(e) => (keyInputs.azure_region = e.currentTarget.value)}
-                      placeholder="Region (e.g. eastus)"
+                      placeholder="区域代码（如 eastus）"
                       class="flex-1 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-200 outline-none focus:border-emerald-400/50"
                     />
                     <button
                       type="button"
-                      onclick={() => saveKeyInput('azure_region', 'Azure Region')}
+                      onclick={() => saveKeyInput('azure_region', 'Azure 区域')}
                       class="rounded-lg bg-white/10 hover:bg-emerald-500/25 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 cursor-pointer"
                     >
-                      Save
+                      保存
                     </button>
                   </div>
                 </div>
@@ -727,21 +763,21 @@
 
           <div class="pt-2 border-t border-white/10 space-y-2">
             <div class="flex items-center gap-1.5 font-medium">
-              <span>Offline Voice Models (No Key Needed)</span>
-              <button type="button" onclick={() => toggleInfo('whisperModels')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+              <span>本地离线语音模型（免密钥）</span>
+              <button type="button" onclick={() => toggleInfo('whisperModels')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                 <Info class="w-3.5 h-3.5" />
               </button>
             </div>
             {#if openInfoKey === 'whisperModels'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                Download once to turn speech into text locally on your PC. Small (~190 MB) works well on any laptop; Base (~60 MB) is fastest.
+                只需下载一次即可在电脑本地完成离线转写。中文推荐 Small（约 190 MB）或 Large v3 Turbo（约 574 MB，精度更高）；Base（约 60 MB）仅支持英语。
               </p>
             {/if}
             {#each whisperModels as model (model.id)}
               <div class="flex items-center justify-between rounded-lg border border-white/10 bg-black/25 px-3 py-2">
                 <div>
                   <div class="font-mono text-[11px] text-slate-200">
-                    {model.id} <span class="text-slate-400">· ~{model.approxMb} MB</span>
+                    {model.id} <span class="text-slate-400">· 约 {model.approxMb} MB</span>
                   </div>
                   <div class="text-[10px] text-slate-400">{model.filename}</div>
                 </div>
@@ -757,10 +793,10 @@
                       ? 'bg-emerald-500/25 text-emerald-200'
                       : 'bg-white/10 text-slate-300'}"
                   >
-                    {draft.whisperModel === model.id ? 'Selected' : 'Select'}
+                    {draft.whisperModel === model.id ? '已选用' : '选用'}
                   </button>
                   {#if model.installed}
-                    <span class="text-[10px] font-mono text-emerald-300">Ready</span>
+                    <span class="text-[10px] font-mono text-emerald-300">已就绪</span>
                   {:else}
                     <button
                       type="button"
@@ -769,7 +805,7 @@
                       class="inline-flex items-center gap-1 rounded bg-cyan-500/20 hover:bg-cyan-500/35 disabled:opacity-45 px-2 py-1 text-[10px] font-medium text-cyan-200 cursor-pointer"
                     >
                       <Download class="w-3 h-3" />
-                      Download
+                      下载
                     </button>
                   {/if}
                 </div>
@@ -781,15 +817,15 @@
                 <div class="flex items-center justify-between gap-2 text-[10px] font-mono">
                   <span class={downloadProgress.status === 'error' ? 'text-rose-300' : downloadProgress.status === 'paused' ? 'text-amber-300' : 'text-cyan-300'}>
                     {#if downloadProgress.status === 'error'}
-                      Download failed ({downloadProgress.modelId}): {downloadProgress.error ?? 'Unknown error'}
+                      下载失败（{downloadProgress.modelId}）：{downloadProgress.error ?? '未知错误'}
                     {:else if downloadProgress.status === 'cancelled'}
-                      Cancelled {downloadProgress.modelId}
+                      已取消下载 {downloadProgress.modelId}
                     {:else if downloadProgress.status === 'paused'}
-                      Paused {downloadProgress.modelId} · {downloadProgress.percent}%
+                      已暂停 {downloadProgress.modelId} · {downloadProgress.percent}%
                     {:else}
-                      Downloading {downloadProgress.modelId}... {downloadProgress.percent}%
+                      正在下载 {downloadProgress.modelId}... {downloadProgress.percent}%
                       {#if downloadProgress.totalBytes}
-                        ({(downloadProgress.downloadedBytes / 1048576).toFixed(1)} / {(downloadProgress.totalBytes / 1048576).toFixed(1)} MB)
+                        （{(downloadProgress.downloadedBytes / 1048576).toFixed(1)} / {(downloadProgress.totalBytes / 1048576).toFixed(1)} MB）
                       {/if}
                     {/if}
                   </span>
@@ -802,7 +838,7 @@
                           onclick={() => onResumeDownload?.()}
                           class="inline-flex items-center gap-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 px-2 py-0.5 text-emerald-200 cursor-pointer"
                         >
-                          <Play class="w-3 h-3" /> Resume
+                          <Play class="w-3 h-3" /> 继续
                         </button>
                       {:else}
                         <button
@@ -810,7 +846,7 @@
                           onclick={() => onPauseDownload?.()}
                           class="inline-flex items-center gap-1 rounded bg-amber-500/20 hover:bg-amber-500/35 px-2 py-0.5 text-amber-200 cursor-pointer"
                         >
-                          <Pause class="w-3 h-3" /> Pause
+                          <Pause class="w-3 h-3" /> 暂停
                         </button>
                       {/if}
                       <button
@@ -818,7 +854,7 @@
                         onclick={() => onCancelDownload?.()}
                         class="inline-flex items-center gap-1 rounded bg-rose-500/20 hover:bg-rose-500/35 px-2 py-0.5 text-rose-200 cursor-pointer"
                       >
-                        <X class="w-3 h-3" /> Cancel
+                        <X class="w-3 h-3" /> 取消
                       </button>
                     </div>
                   {/if}
@@ -837,12 +873,12 @@
           <div class="flex items-center justify-between">
             <div>
               <div class="flex items-center gap-1.5 font-medium">
-                <span>Default Answer Style</span>
-                <button type="button" onclick={() => toggleInfo('defaultSkill')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                <span>默认回答模式</span>
+                <button type="button" onclick={() => toggleInfo('defaultSkill')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                   <Info class="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div class="text-[11px] text-slate-400">Tailors how OpenCluely formats solutions</div>
+              <div class="text-[11px] text-slate-400">决定 OpenCluely 生成回答的风格与结构</div>
             </div>
             <DropdownMenu
               compact={false}
@@ -858,19 +894,19 @@
           </div>
           {#if openInfoKey === 'defaultSkill'}
             <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-              Sets the default answering style (Coding, System Design, Behavioral, Quiz, etc.). General questions always still work.
+              用于设定默认回答风格（算法编程、系统设计、行为面试、选择题或通用汇报会议等），普通提问在任意模式下均可正常回答。
             </p>
           {/if}
 
           <div class="flex items-center justify-between">
             <div>
               <div class="flex items-center gap-1.5 font-medium">
-                <span>Preferred Coding Language</span>
-                <button type="button" onclick={() => toggleInfo('codingLang')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                <span>首选编程语言</span>
+                <button type="button" onclick={() => toggleInfo('codingLang')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                   <Info class="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div class="text-[11px] text-slate-400">14 languages supported</div>
+              <div class="text-[11px] text-slate-400">支持 14 种主流编程语言</div>
             </div>
             <DropdownMenu
               compact={false}
@@ -886,7 +922,7 @@
           </div>
           {#if openInfoKey === 'codingLang'}
             <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-              Used when writing code solutions unless the question specifically asks for another language.
+              当需要输出代码示例时默认使用的语言（若题目明确指定其他语言则以题目为准）。
             </p>
           {/if}
 
@@ -895,12 +931,12 @@
               <div class="flex items-center gap-1.5">
                 <div>
                   <div class="flex items-center gap-1.5 font-medium">
-                    <span>Fast Local Screen Reader</span>
-                    <button type="button" onclick={() => toggleInfo('ocrFast')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                    <span>本地极速屏幕文字识别 (OCR)</span>
+                    <button type="button" onclick={() => toggleInfo('ocrFast')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                       <Info class="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div class="text-[11px] text-slate-400">Reads screen text locally (&lt;60ms) before uploading images</div>
+                  <div class="text-[11px] text-slate-400">优先在本地（&lt;60ms）提取屏幕文字，减少上传图片</div>
                 </div>
               </div>
               <input
@@ -916,7 +952,7 @@
             </div>
             {#if openInfoKey === 'ocrFast'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                Extracts text right on your PC first so AI answers faster using less data. Turn off to always send full screenshot images instead.
+                先在本地直接识别屏幕文字再发给 AI，速度更快且更省流量；关闭后将始终直接上传整张截图（适合图表丰富的 PPT）。
               </p>
             {/if}
           </div>
@@ -925,15 +961,15 @@
             <div class="flex items-center justify-between">
               <div>
                 <div class="flex items-center gap-1.5 font-medium">
-                  <span>Auto-Watch Screen Changes</span>
+                  <span>自动监测屏幕变化</span>
                   <span class="rounded bg-amber-500/20 border border-amber-400/30 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-amber-200">
-                    Experimental
+                    实验功能
                   </span>
-                  <button type="button" onclick={() => toggleInfo('liveWatch')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="How Auto-Watch actually works">
+                  <button type="button" onclick={() => toggleInfo('liveWatch')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看工作原理">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div class="text-[11px] text-slate-400">Polls screen pixel hashes and auto-solves on visible changes (use Snap/Snip for exact control)</div>
+                <div class="text-[11px] text-slate-400">定时检测画面变化并自动解答（精确控制建议用手动截屏/框选）</div>
               </div>
               <input
                 type="checkbox"
@@ -948,7 +984,7 @@
             </div>
             {#if openInfoKey === 'liveWatch'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                How it works: every 2.5s it captures your full desktop, computes a fast sampled pixel hash, and triggers OCR/AI whenever pixels differ from the last frame. Can fire when switching tabs or flickering — manual Snap (Ctrl+Shift+S) or Snip (Ctrl+Shift+A) stays exact.
+                原理说明：每 2.5 秒采样检测一次桌面像素变化，画面变动时自动触发识字与解答。切屏或闪烁也可能误触发，日常建议用手动截屏 (Ctrl+Shift+S) 或框选 (Ctrl+Shift+A)。
               </p>
             {/if}
           </div>
@@ -957,12 +993,12 @@
             <div class="flex items-center justify-between gap-4">
               <div>
                 <div class="flex items-center gap-1.5 font-medium">
-                  <span>Auto-Type Speed ({draft.typerWpm} WPM)</span>
-                  <button type="button" onclick={() => toggleInfo('typerWpm')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                  <span>自动输入速度（{draft.typerWpm} WPM）</span>
+                  <button type="button" onclick={() => toggleInfo('typerWpm')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div class="text-[11px] text-slate-400">How fast Play/Pause types code into your editor</div>
+                <div class="text-[11px] text-slate-400">控制模拟人工将代码输入到编辑器的打字速度</div>
               </div>
               <input
                 type="range"
@@ -980,7 +1016,7 @@
             </div>
             {#if openInfoKey === 'typerWpm'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                Controls typing speed when you click the Keyboard/Type button. Slower speeds look more natural in live editors.
+                控制点击“输入”按钮后的模拟打字速度，调低速度可使实时敲代码看起来更自然。
               </p>
             {/if}
           </div>
@@ -989,12 +1025,12 @@
             <div class="flex items-center justify-between gap-4">
               <div>
                 <div class="flex items-center gap-1.5 font-medium">
-                  <span>Auto-Type Countdown ({draft.typerDelaySecs === 0 ? 'Instant' : `${draft.typerDelaySecs}s`})</span>
-                  <button type="button" onclick={() => toggleInfo('typerDelay')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                  <span>自动输入倒计时（{draft.typerDelaySecs === 0 ? '立即开始' : `${draft.typerDelaySecs}秒`}）</span>
+                  <button type="button" onclick={() => toggleInfo('typerDelay')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div class="text-[11px] text-slate-400">Live countdown before typing starts so you can click your editor</div>
+                <div class="text-[11px] text-slate-400">开始输入前的缓冲倒计时，方便你把光标切回编辑器</div>
               </div>
               <input
                 type="range"
@@ -1012,7 +1048,7 @@
             </div>
             {#if openInfoKey === 'typerDelay'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                Shows a live countdown in the Answer Deck after clicking Type (default 5 seconds). Set to 0s to begin typing immediately.
+                点击“输入”后会在回答面板顶部显示倒计时（默认 5 秒），设为 0 秒则立即开始输入。
               </p>
             {/if}
           </div>
@@ -1021,12 +1057,12 @@
             <div class="flex items-center justify-between">
               <div>
                 <div class="flex items-center gap-1.5 font-medium">
-                  <span>Match Code Editor Auto-Indent</span>
-                  <button type="button" onclick={() => toggleInfo('trimIndent')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                  <span>适配编辑器自动缩进</span>
+                  <button type="button" onclick={() => toggleInfo('trimIndent')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div class="text-[11px] text-slate-400">Prevents double spaces when auto-typing into IDEs</div>
+                <div class="text-[11px] text-slate-400">避免自动输入到 IDE 时出现多余缩进空格</div>
               </div>
               <input
                 type="checkbox"
@@ -1041,7 +1077,7 @@
             </div>
             {#if openInfoKey === 'trimIndent'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                VS Code, LeetCode, and online editors auto-indent after Enter. When ON, OpenCluely clears the editor's guessed indent on each newline and types the snippet's exact spaces so Python dedents and brace languages stay aligned.
+                VS Code、力扣等编辑器换行后会自动补空格。开启后，OpenCluely 会在每次换行时清除猜测缩进并输入精确空格，保证 Python 与花括号语言对齐无误。
               </p>
             {/if}
           </div>
@@ -1050,15 +1086,15 @@
             <div class="flex items-center justify-between">
               <div>
                 <div class="flex items-center gap-1.5 font-medium">
-                  <span>Tap-to-Type Mode</span>
+                  <span>按键逐字输入模式</span>
                   <span class="rounded bg-amber-500/20 border border-amber-400/30 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-amber-200">
-                    Experimental
+                    实验功能
                   </span>
-                  <button type="button" onclick={() => toggleInfo('tapType')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="How Tap-to-Type actually works">
+                  <button type="button" onclick={() => toggleInfo('tapType')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看工作原理">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div class="text-[11px] text-slate-400">Adds a Tap checkbox to code snippets so any key you type outputs the next snippet character</div>
+                <div class="text-[11px] text-slate-400">在代码侧栏显示“逐字”勾选框，你每按任意键即输出代码下一个字符</div>
               </div>
               <input
                 type="checkbox"
@@ -1073,33 +1109,33 @@
             </div>
             {#if openInfoKey === 'tapType'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                How it works: when enabled and ticked on a snippet in the Code Sidebar, Windows installs a temporary low-level keyboard hook that intercepts printable letters, numbers, and Space (ignoring Ctrl/Alt/Win shortcuts) and types one character of the selected snippet per tap — matching your exact hand pace and pausing whenever you stop. Press Esc or untick the snippet box to stop anytime.
+                原理说明：启用并在代码侧栏勾选“逐字”后，Windows 会临时拦截普通字母、数字和空格键（放行 Ctrl/Alt/Win 快捷键），每敲一下输出一个字符，完全跟随你的手速。按 Esc 或取消勾选即可随时停止。
               </p>
             {/if}
           </div>
 
           <div class="pt-3 border-t border-white/10 space-y-2">
             <div class="flex items-center gap-1.5 font-medium">
-              <span>Your Resume & Role Context (Optional)</span>
-              <button type="button" onclick={() => toggleInfo('profile')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+              <span>个人背景 / 汇报资料上下文（可选）</span>
+              <button type="button" onclick={() => toggleInfo('profile')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                 <Info class="w-3.5 h-3.5" />
               </button>
             </div>
             {#if openInfoKey === 'profile'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                Saved only on your PC so AI can tailor interview/meeting replies to your background. You can also drop a .txt/.md resume file here.
+                仅保存在你自己的电脑上，供 AI 结合你的汇报内容、项目数据或个人履历生成贴合实际的回答。也可直接将 .txt / .md 文件拖入此窗口导入。
               </p>
             {/if}
             <input
               type="text"
               bind:value={profileDraft.targetRole}
-              placeholder="Target Role (e.g. Senior Systems Engineer)"
+              placeholder="汇报主题 / 角色定位（例如：Q4 产品增长项目汇报 / 架构评审）"
               class="w-full rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400/50"
             />
             <textarea
               rows="3"
               bind:value={profileDraft.resumeSummary}
-              placeholder="Paste key resume highlights / projects (stored strictly locally)..."
+              placeholder="粘贴你的汇报核心要点、关键数据、项目背景或个人履历（严格保存在本地）..."
               class="w-full rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400/50 resize-none"
             ></textarea>
             <button
@@ -1107,7 +1143,7 @@
               onclick={() => onSaveProfile(clonePlain(profileDraft))}
               class="rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 px-3 py-1 text-[11px] font-medium text-emerald-200 cursor-pointer"
             >
-              Save Local Profile
+              保存本地资料
             </button>
           </div>
         </div>
@@ -1118,12 +1154,12 @@
               <div class="flex items-center justify-between">
                 <div>
                   <div class="flex items-center gap-1.5 font-medium">
-                    <span>Hide from Screen Share & Recording</span>
-                    <button type="button" onclick={() => toggleInfo('hideShare')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                    <span>共享屏幕与录屏隐身</span>
+                    <button type="button" onclick={() => toggleInfo('hideShare')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                       <Info class="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div class="text-[11px] text-slate-400">Invisible on Zoom, Teams, Meet, Discord & OBS</div>
+                  <div class="text-[11px] text-slate-400">在腾讯会议、Zoom、Teams、Meet、Discord 与 OBS 中不可见</div>
                 </div>
                 <input
                   type="checkbox"
@@ -1138,7 +1174,7 @@
               </div>
               {#if openInfoKey === 'hideShare'}
                 <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                  You see OpenCluely normally on your monitor, while anyone watching your screen share or recording sees only your desktop behind it.
+                  你自己在屏幕上可以正常看到 OpenCluely，而观看共享屏幕或录屏画面的人只能看到它后方的桌面和 PPT 内容。
                 </p>
               {/if}
             </div>
@@ -1147,12 +1183,12 @@
               <div class="flex items-center justify-between">
                 <div>
                   <div class="flex items-center gap-1.5 font-medium">
-                    <span>Solid Background (Higher Privacy)</span>
-                    <button type="button" onclick={() => toggleInfo('solidMode')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                    <span>纯色不透明背景（高兼容性）</span>
+                    <button type="button" onclick={() => toggleInfo('solidMode')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                       <Info class="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div class="text-[11px] text-slate-400">Turns off see-through glass blur for extra compatibility</div>
+                  <div class="text-[11px] text-slate-400">关闭半透明毛玻璃特效以获得更好的文字清晰度与兼容性</div>
                 </div>
                 <input
                   type="checkbox"
@@ -1167,7 +1203,7 @@
               </div>
               {#if openInfoKey === 'solidMode'}
                 <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                  Switches the frosted glass look to a crisp dark solid panel while keeping screen-share invisibility enabled.
+                  将半透明毛玻璃切换为深色纯色面板，文字对比度更高，同时继续保持共享屏幕隐身保护。
                 </p>
               {/if}
             </div>
@@ -1176,12 +1212,12 @@
               <div class="flex items-center justify-between">
                 <div>
                   <div class="flex items-center gap-1.5 font-medium">
-                    <span>Never Steal Keyboard Focus</span>
-                    <button type="button" onclick={() => toggleInfo('keepFocus')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                    <span>不抢占键盘与窗口焦点</span>
+                    <button type="button" onclick={() => toggleInfo('keepFocus')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                       <Info class="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div class="text-[11px] text-slate-400">Prevents "tab switched" browser alerts when clicking buttons</div>
+                  <div class="text-[11px] text-slate-400">点击悬浮条按钮时不会切走当前 PPT 或浏览器焦点</div>
                 </div>
                 <input
                   type="checkbox"
@@ -1196,7 +1232,7 @@
               </div>
               {#if openInfoKey === 'keepFocus'}
                 <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                  Keeps your active browser or editor selected when you click toolbar buttons, so sites don't notice you clicked another window.
+                  点击工具栏按钮时保持当前演示文档、浏览器或编辑器处于激活状态，既不打断翻页也不会触发切屏提示。
                 </p>
               {/if}
             </div>
@@ -1205,12 +1241,12 @@
               <div class="flex items-center justify-between">
                 <div>
                   <div class="flex items-center gap-1.5 font-medium">
-                    <span>Click Through Overlay</span>
-                    <button type="button" onclick={() => toggleInfo('clickThrough')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                    <span>鼠标穿透悬浮窗</span>
+                    <button type="button" onclick={() => toggleInfo('clickThrough')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                       <Info class="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div class="text-[11px] text-slate-400">Mouse clicks pass straight through Toolbar & Answer Box</div>
+                  <div class="text-[11px] text-slate-400">鼠标点击直接穿透悬浮条和回答面板操作底层窗口</div>
                 </div>
                 <input
                   type="checkbox"
@@ -1225,7 +1261,7 @@
               </div>
               {#if openInfoKey === 'clickThrough'}
                 <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                  Lets you click buttons behind OpenCluely without moving it. Press Alt+A anytime to turn clicks back on. Settings stays clickable.
+                  开启后无需挪开悬浮窗即可直接点击其后方的 PPT 或网页按钮。随时按 Alt+A 可关闭穿透；设置窗口始终可点击。
                 </p>
               {/if}
             </div>
@@ -1234,8 +1270,8 @@
               <div class="flex items-center justify-between gap-4">
                 <div class="flex items-center gap-1.5">
                   <Eye class="w-3.5 h-3.5 text-slate-400" />
-                  <span class="font-medium">Window Visibility / Transparency ({Math.round(draft.stealth.opacity * 100)}%)</span>
-                  <button type="button" onclick={() => toggleInfo('opacity')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                  <span class="font-medium">窗口不透明度（{Math.round(draft.stealth.opacity * 100)}%）</span>
+                  <button type="button" onclick={() => toggleInfo('opacity')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
                     <Info class="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -1255,7 +1291,7 @@
               </div>
               {#if openInfoKey === 'opacity'}
                 <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                  Lower makes the overlay more see-through so text behind it stays readable; higher makes answers easier to read.
+                  数值越低越透明，方便透视后方 PPT 内容；数值越高文字对比度更清晰，便于快速扫读答案。
                 </p>
               {/if}
             {/if}
@@ -1263,7 +1299,7 @@
 
           <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              Global Shortcuts
+              全局快捷键
             </div>
             <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
               {#each GLOBAL_SHORTCUTS as sc (sc.keys)}
@@ -1279,22 +1315,22 @@
         <div class="space-y-3">
           <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 space-y-2">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-              Quick Start (0 to 10 Workflow)
+              快速上手指南（从 0 到 10 使用流程）
             </div>
             <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-300 leading-relaxed">
-              <li><strong class="text-white">Set an AI Key</strong> in <em>AI Models</em> (Gemini <span class="font-mono">AIza...</span>, Groq <span class="font-mono">gsk_...</span>, OpenRouter, or offline Ollama) and click <strong class="text-white">Test</strong>.</li>
-              <li><strong class="text-white">Pick Answer Style & Language</strong> directly on the floating toolbar; drag empty spaces on the toolbar to move it anywhere.</li>
-              <li><strong class="text-white">Whole Screen (<kbd class="font-mono">Ctrl+Shift+S</kbd>)</strong> or <strong class="text-white">Select Area (<kbd class="font-mono">Ctrl+Shift+A</kbd>)</strong> — opens Answer Box with loading indicator and puts clean comment-free code in the right Code Sidebar.</li>
-              <li><strong class="text-white">Live Voice & Mic Chat (<kbd class="font-mono">Alt+R</kbd> or Mic icon in Chat)</strong> — opens Answer Box with live captions & voice dictation in the same session.</li>
-              <li><strong class="text-white">One Connected Session</strong> — screen, snips, voice, dropped files, and follow-ups stay in the selected chat until deleted; switch chats with <strong class="text-white">&lt; &gt;</strong>.</li>
-              <li><strong class="text-white">Auto-Type Controls</strong> — click <strong class="text-white">Type</strong> in the Code Sidebar and control it with <strong class="text-white">Play / Pause / End</strong> (or <kbd class="font-mono">Esc</kbd>).</li>
+              <li><strong class="text-white">配置 AI 模型</strong>：在<em>「AI 模型」</em>中填入 DeepSeek（兼容接口 <span class="font-mono">https://api.deepseek.com/v1</span>）、Gemini、OpenRouter 或本地 Ollama，并点击<strong class="text-white">测试</strong>。</li>
+              <li><strong class="text-white">选择模式与拖拽定位</strong>：直接在悬浮条切换“通用与汇报会议”等模式；按住悬浮条空白处可自由拖到屏幕任意位置。</li>
+              <li><strong class="text-white">全屏截屏 (<kbd class="font-mono">Ctrl+Shift+S</kbd>)</strong> 或 <strong class="text-white">区域框选 (<kbd class="font-mono">Ctrl+Shift+A</kbd>)</strong>：自动打开回答面板分析当前画面，纯净代码会单独归类在右侧代码侧栏。</li>
+              <li><strong class="text-white">实时语音监听 (<kbd class="font-mono">Alt+R</kbd> 或点击麦克风图标)</strong>：同时监听会议声音与麦克风，在当前对话中实时显示字幕并生成回答。</li>
+              <li><strong class="text-white">连续上下文对话</strong>：截屏、框选、语音、拖入文件和手动追问全部保留在当前对话中，可通过顶部 <strong class="text-white">&lt; &gt;</strong> 随时切换历史对话。</li>
+              <li><strong class="text-white">代码自动输入</strong>：在右侧代码侧栏点击<strong class="text-white">输入</strong>，并可通过<strong class="text-white">开始 / 暂停 / 停止</strong>（或 <kbd class="font-mono">Esc</kbd>）随时控制。</li>
             </ol>
           </div>
 
           <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 flex items-center justify-between gap-3 flex-wrap">
             <div>
-              <div class="text-xs font-medium text-slate-100">Setup Wizard & Factory Defaults</div>
-              <div class="text-[11px] text-slate-400">Re-run the welcome walkthrough or restore all app preferences to default values.</div>
+              <div class="text-xs font-medium text-slate-100">引导向导与恢复默认</div>
+              <div class="text-[11px] text-slate-400">重新打开首次使用引导，或将全部应用偏好恢复为出厂默认值。</div>
             </div>
             <div class="flex items-center gap-2">
               {#if onRestartOnboarding}
@@ -1304,7 +1340,7 @@
                   class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 px-2.5 py-1.5 text-[11px] font-medium text-emerald-100 cursor-pointer"
                 >
                   <Sparkles class="w-3.5 h-3.5" />
-                  Start from Onboarding
+                  重新打开引导页
                 </button>
               {/if}
               {#if onResetDefaults}
@@ -1314,7 +1350,7 @@
                   class="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1.5 text-[11px] font-medium text-slate-100 cursor-pointer"
                 >
                   <RotateCcw class="w-3.5 h-3.5" />
-                  Reset All Settings
+                  恢复全部默认设置
                 </button>
               {/if}
             </div>
@@ -1323,7 +1359,7 @@
           <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 space-y-2.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                Diagnostics Logger ({filteredLogs.length})
+                运行诊断日志（{filteredLogs.length}）
               </div>
               <div class="flex items-center gap-1">
                 {#each ['ALL', 'ERROR', 'WARN', 'INFO'] as lvl (lvl)}
@@ -1341,7 +1377,7 @@
                   type="button"
                   onclick={() => onRefreshLogs?.()}
                   class="rounded p-1 bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer"
-                  title="Refresh logs"
+                  title="刷新日志"
                 >
                   <RefreshCw class="w-3 h-3" />
                 </button>
@@ -1351,17 +1387,17 @@
                     const dump = filteredLogs
                       .map((l) => `[${new Date(l.timestampMs).toISOString()}] [${l.level}] [${l.source}] ${l.message}`)
                       .join('\n');
-                    onCopyText?.(dump || 'No logs recorded');
+                    onCopyText?.(dump || '暂无日志记录');
                   }}
                   class="rounded px-2 py-0.5 text-[10px] bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer"
                 >
-                  Copy
+                  复制
                 </button>
                 <button
                   type="button"
                   onclick={() => onClearLogs?.()}
                   class="rounded p-1 bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 cursor-pointer"
-                  title="Clear logs"
+                  title="清空日志"
                 >
                   <Trash2 class="w-3 h-3" />
                 </button>
@@ -1370,7 +1406,7 @@
 
             <div class="max-h-52 overflow-y-auto hud-scroll rounded-lg border border-white/10 bg-black/45 p-2 font-mono text-[10px] space-y-1 select-text">
               {#if filteredLogs.length === 0}
-                <div class="text-slate-500 py-4 text-center">No diagnostic entries matching filter.</div>
+                <div class="text-slate-500 py-4 text-center">当前筛选条件下暂无日志记录。</div>
               {:else}
                 {#each filteredLogs.slice().reverse() as log (log.id)}
                   <div class="leading-snug break-all">
@@ -1395,16 +1431,16 @@
                 </div>
                 <div>
                   <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-semibold text-white">@OpenCluely V2</h2>
+                    <h2 class="text-sm font-semibold text-white">@OpenCluely V2 中文版</h2>
                     <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200">
-                      v{updateState?.currentVersion ?? '2.0.3'}
+                      v{updateState?.currentVersion ?? '2.0.4'}
                     </span>
                     <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
                       Windows x64
                     </span>
                   </div>
                   <p class="text-[11px] text-slate-300 mt-0.5">
-                    100% private, screen-share invisible desktop AI copilot with zero telemetry or cloud accounts.
+                    100% 开源私密、共享屏幕隐身的桌面 AI 副驾驶，零遥测、免云端账号。
                   </p>
                 </div>
               </div>
@@ -1417,12 +1453,12 @@
                 >
                   <span class="inline-flex items-center gap-1 text-amber-300">
                     <Star class="w-3 h-3 fill-amber-300" />
-                    {githubStats.stars.toLocaleString()} stars
+                    {githubStats.stars.toLocaleString()} 星标
                   </span>
                   <span class="text-slate-600">·</span>
                   <span class="inline-flex items-center gap-1 text-emerald-300">
                     <Download class="w-3 h-3" />
-                    {githubStats.downloads.toLocaleString()} downloads
+                    {githubStats.downloads.toLocaleString()} 次下载
                   </span>
                 </button>
               {/if}
@@ -1430,10 +1466,10 @@
 
             <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
               <div class="rounded-lg border border-white/10 bg-black/25 px-3 py-2">
-                <span class="font-medium text-white">Invisible Overlay:</span> Hidden from Zoom, Meet, Teams, Discord & OBS without stealing window focus.
+                <span class="font-medium text-white">防共享隐身悬浮窗：</span>在腾讯会议、Zoom、Meet、Teams、Discord 和 OBS 中自动隐藏且不抢占焦点。
               </div>
               <div class="rounded-lg border border-white/10 bg-black/25 px-3 py-2">
-                <span class="font-medium text-white">Offline Voice & Screen:</span> Local Whisper audio + fast Windows OCR + Code Sidebar & Play/Pause typing.
+                <span class="font-medium text-white">离线语音与识屏：</span>本地 Whisper 双路语音识别 + 极速 Windows OCR + 独立代码侧栏与自动输入。
               </div>
             </div>
           </div>
@@ -1442,22 +1478,22 @@
           <div class="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-2.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div>
-                <div class="text-xs font-semibold text-white">App Updates</div>
+                <div class="text-xs font-semibold text-white">软件更新</div>
                 <div class="text-[11px] text-slate-400">
                   {#if updateState?.status === 'available'}
-                    New version <span class="font-mono text-emerald-300">v{updateState.availableVersion}</span> is ready to install.
+                    发现新版本 <span class="font-mono text-emerald-300">v{updateState.availableVersion}</span>，可立即安装。
                   {:else if updateState?.status === 'downloading'}
-                    Downloading <span class="font-mono text-emerald-300">v{updateState.availableVersion}</span> ({updateState.percent}% · {(updateState.downloadedBytes / (1024 * 1024)).toFixed(1)}{updateState.totalBytes ? ` / ${(updateState.totalBytes / (1024 * 1024)).toFixed(1)}` : ''} MB)
+                    正在下载 <span class="font-mono text-emerald-300">v{updateState.availableVersion}</span>（{updateState.percent}% · {(updateState.downloadedBytes / (1024 * 1024)).toFixed(1)}{updateState.totalBytes ? ` / ${(updateState.totalBytes / (1024 * 1024)).toFixed(1)}` : ''} MB）
                   {:else if updateState?.status === 'installing'}
-                    Installing <span class="font-mono text-emerald-300">v{updateState.availableVersion}</span> and restarting...
+                    正在安装 <span class="font-mono text-emerald-300">v{updateState.availableVersion}</span> 并即将重启...
                   {:else if updateState?.status === 'up_to_date'}
-                    You are on the latest version (<span class="font-mono text-slate-200">v{updateState.currentVersion}</span>).
+                    当前已是最新版本（<span class="font-mono text-slate-200">v{updateState.currentVersion}</span>）。
                   {:else if updateState?.status === 'checking'}
-                    Checking GitHub Releases for a newer version...
+                    正在检查 GitHub Releases 是否有新版本...
                   {:else if updateState?.status === 'error'}
                     <span class="text-rose-300">{updateState.error}</span>
                   {:else}
-                    Installed version <span class="font-mono text-slate-200">v{updateState?.currentVersion ?? '2.0.3'}</span>.
+                    当前已安装版本：<span class="font-mono text-slate-200">v{updateState?.currentVersion ?? '2.0.4'}</span>。
                   {/if}
                 </div>
               </div>
@@ -1470,7 +1506,7 @@
                     class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 px-3 py-1.5 text-[11px] font-medium text-emerald-100 cursor-pointer"
                   >
                     <Download class="w-3.5 h-3.5 text-emerald-300" />
-                    Install v{updateState.availableVersion} & Restart
+                    安装 v{updateState.availableVersion} 并重启
                   </button>
                 {:else if updateState?.status === 'downloading' && updateState.canCancel && onCancelUpdate}
                   <button
@@ -1479,7 +1515,7 @@
                     class="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 px-3 py-1.5 text-[11px] font-medium text-rose-200 cursor-pointer"
                   >
                     <X class="w-3.5 h-3.5" />
-                    Cancel Download
+                    取消下载
                   </button>
                 {/if}
                 {#if onCheckForUpdate}
@@ -1490,7 +1526,7 @@
                     class="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-50 px-3 py-1.5 text-[11px] font-medium text-slate-100 cursor-pointer disabled:cursor-not-allowed"
                   >
                     <RefreshCw class="w-3.5 h-3.5 {updateState?.status === 'checking' ? 'animate-spin' : ''}" />
-                    {updateState?.status === 'checking' ? 'Checking...' : 'Check for Updates'}
+                    {updateState?.status === 'checking' ? '检查中...' : '检查更新'}
                   </button>
                 {/if}
               </div>
@@ -1516,13 +1552,13 @@
           <div class="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-2.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div>
-                <div class="text-[10px] font-mono uppercase tracking-wider text-emerald-300">Author & Maintainer</div>
+                <div class="text-[10px] font-mono uppercase tracking-wider text-emerald-300">原作者与维护者</div>
                 <div class="text-sm font-semibold text-white mt-0.5">@TechyCSR</div>
               </div>
-              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-slate-300">Open Source Creator</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-slate-300">开源作者</span>
             </div>
             <p class="text-[11px] text-slate-300 leading-relaxed">
-              Built & maintained by <strong class="text-white">@TechyCSR</strong> — focused on fast, private, local-first desktop AI tools built in Rust, Tauri, and Svelte.
+              由 <strong class="text-white">@TechyCSR</strong> 基于 Rust、Tauri 与 Svelte 打造和维护，专注轻量、私密、本地优先的桌面 AI 工具。
             </p>
             <div class="flex items-center gap-2 flex-wrap pt-0.5">
               <button
@@ -1530,7 +1566,7 @@
                 onclick={() => onOpenUrl?.('https://techycsr.dev')}
                 class="rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 px-3 py-1.5 text-[11px] font-medium text-emerald-100 cursor-pointer"
               >
-                Website · techycsr.dev
+                主页 · techycsr.dev
               </button>
               <button
                 type="button"
@@ -1544,7 +1580,7 @@
                 onclick={() => onOpenUrl?.('https://github.com/TechyCSR/OpenCluely')}
                 class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-[11px] font-medium text-slate-100 cursor-pointer"
               >
-                OpenCluely Repo
+                OpenCluely 仓库
               </button>
               <button
                 type="button"
@@ -1558,12 +1594,12 @@
 
           <!-- Windows Compatibility Notes -->
           <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 space-y-1.5 text-[11px] text-slate-400">
-            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-300">Windows Notes</div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-300">Windows 使用说明</div>
             <p>
-              <strong class="text-slate-200">Administrator Windows:</strong> Windows blocks standard apps from auto-typing into apps running as Administrator. If blocked, OpenCluely copies your snippet to clipboard automatically so you can press <kbd class="font-mono text-slate-200">Ctrl+V</kbd>.
+              <strong class="text-slate-200">管理员权限窗口：</strong>Windows 安全策略会阻止普通程序向管理员权限窗口模拟自动输入。若被拦截，OpenCluely 会自动将代码复制到剪贴板，直接按 <kbd class="font-mono text-slate-200">Ctrl+V</kbd> 粘贴即可。
             </p>
             <p>
-              <strong class="text-slate-200">SmartScreen on Direct Downloads:</strong> Unsigned public builds show <em>More info → Run anyway</em> on first install until signed with an Authenticode certificate.
+              <strong class="text-slate-200">SmartScreen 提示：</strong>未购买商业代码签名的开源安装包首次运行时，Windows 可能会弹窗拦截，点击<em>“更多信息 → 仍要运行”</em>即可正常安装。
             </p>
           </div>
         </div>
@@ -1572,7 +1608,7 @@
 
     <!-- Footer -->
     <div class="px-4 py-2 border-t border-white/10 bg-black/25 flex items-center justify-between text-[10px] text-slate-500 shrink-0">
-      <span>@OpenCluely V2 · 100% Local & Private</span>
+      <span>@OpenCluely V2 中文版 · 100% 本地私密</span>
       <div class="flex items-center gap-3">
         <button
           type="button"
