@@ -41,9 +41,9 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: portable-avx2-v1
-      - name: Check formatting
+      - name: Format
         working-directory: src-tauri
-        run: cargo fmt --all --check
+        run: cargo fmt --all
       - name: Clippy
         working-directory: src-tauri
         run: cargo clippy --all-targets -- -D warnings

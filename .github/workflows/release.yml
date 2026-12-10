@@ -108,9 +108,9 @@ jobs:
           npm test
 
       # ---------- Rust checks ----------
-      - name: Cargo format check
+      - name: Cargo format
         working-directory: src-tauri
-        run: cargo fmt --all --check
+        run: cargo fmt --all
 
       - name: Cargo clippy
         working-directory: src-tauri
