@@ -4,7 +4,21 @@
   import { writeText } from '@tauri-apps/plugin-clipboard-manager';
   import { createHudClient, defaultSettings } from './stores/app.svelte';
   import { clonePlain } from './lib/clone';
-  import { applyAnswerDelta, mergeBackendChats, upsertAnswerInit } from './lib/chatSync';
+  import {
+    applyAnswerDelta,
+    mergeBackendChats,
+    removeAnswerEntry,
+    upsertAnswerInit,
+  } from './lib/chatSync';
+  import {
+    EARLY_SUPERSEDE_MAX_CHARS,
+    EARLY_SUPERSEDE_WINDOW_MS,
+    INCOMPLETE_SENTENCE_DELAY_MS,
+    isBackchannelOrFiller,
+    isPureLeadInWithoutTopic,
+    looksIncompleteSentence,
+    mergeSpeechFragments,
+  } from './lib/voiceTurn';
   import { checkAiReadiness, checkVoiceReadiness } from './lib/readiness';
   import type {
     AppSettings,
@@ -85,7 +99,10 @@
   let liveTranscript = $state<TranscriptLine | null>(null);
   let audioLevel = $state(0);
   let lastAutoSolvedId = '';
-  let pendingInterviewerParts: { text: string; ts: number }[] = [];
+  let incompleteBuffer = '';
+  let incompleteCount = 0;
+  let incompleteTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastAutoVoice: { requestId: string; prompt: string; ts: number } | null = null;
   let fileDragActive = $state(false);
   let dropFeedback = $state<string | null>(null);
   let collapsePopoversTick = $state(0);
@@ -260,6 +277,56 @@
     }
   }
 
+  function clearVoiceTurnBuffers(resetLastAuto = false) {
+    if (incompleteTimer) {
+      clearTimeout(incompleteTimer);
+      incompleteTimer = null;
+    }
+    incompleteBuffer = '';
+    incompleteCount = 0;
+    if (resetLastAuto) {
+      lastAutoVoice = null;
+    }
+  }
+
+  async function submitAutoVoiceQuestion(rawText: string) {
+    const cleaned = rawText.trim();
+    if (!cleaned || isBackchannelOrFiller(cleaned)) return;
+    if (!listening || !(settings.autoVoiceAnswer ?? true) || !aiReadiness.ready) return;
+
+    const now = Date.now();
+    let finalPrompt = cleaned;
+    const prev = lastAutoVoice;
+
+    if (prev && now - prev.ts <= EARLY_SUPERSEDE_WINDOW_MS) {
+      try {
+        const superseded = await hud.trySupersedeEarlyStream(
+          prev.requestId,
+          EARLY_SUPERSEDE_MAX_CHARS
+        );
+        if (superseded) {
+          finalPrompt = mergeSpeechFragments(prev.prompt, cleaned);
+        }
+      } catch {
+        // Keep previous answer intact if supersede check fails.
+      }
+    }
+
+    const requestId = crypto.randomUUID();
+    lastAutoVoice = { requestId, prompt: finalPrompt, ts: Date.now() };
+    try {
+      await hud.askAiPrompt(finalPrompt, 'voice', requestId);
+    } catch (err) {
+      if (lastAutoVoice?.requestId === requestId) {
+        lastAutoVoice = null;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.includes('Cancelled')) {
+        showDropFeedback(msg);
+      }
+    }
+  }
+
   async function handleAskAiPrompt(prompt: string, source: 'chat' | 'voice') {
     try {
       await hud.askAiPrompt(prompt, source);
@@ -349,7 +416,7 @@
         listening = nextListening;
         if (!nextListening) {
           audioLevel = 0;
-          pendingInterviewerParts = [];
+          clearVoiceTurnBuffers(true);
         }
       }),
       hud.onAudioLevel((level) => {
@@ -410,6 +477,18 @@
       hud.onAnswerDelta((delta) => {
         applyDelta(delta);
       }),
+      hud.onAnswerSuperseded(({ sessionId, requestId }) => {
+        const next = removeAnswerEntry(
+          chatSessions,
+          activeChatId,
+          activeIndex,
+          sessionId,
+          requestId
+        );
+        chatSessions = next.sessions;
+        activeChatId = next.activeChatId;
+        activeIndex = next.activeIndex;
+      }),
       hud.onTranscriptLine((line) => {
         liveTranscript = line;
         if (
@@ -422,35 +501,46 @@
         ) {
           lastAutoSolvedId = line.id;
           const cleaned = line.text.trim();
-          const now = Date.now();
-          pendingInterviewerParts = pendingInterviewerParts.filter((p) => now - p.ts <= 8000);
-          const stripped = cleaned.replace(/[\s，。！？、,.!?;；:："'“”‘’()（）\-—~～]/g, '');
-          const fillerSet = new Set([
-            '你好',
-            '您好',
-            '喂',
-            '喂喂',
-            '嗯',
-            '嗯嗯',
-            '好的',
-            '好',
-            '谢谢',
-            '听得见吗',
-            '听得到吗',
-            '能听到吗',
-            '能听见吗',
-            '明白',
-            '没问题',
-          ]);
-          const isTrivial = stripped.length < 5 || fillerSet.has(stripped);
-          if (isTrivial) {
-            if (stripped.length >= 2) {
-              pendingInterviewerParts.push({ text: cleaned, ts: now });
-            }
-          } else {
-            const combined = [...pendingInterviewerParts.map((p) => p.text), cleaned].join(' ');
-            pendingInterviewerParts = [];
-            void handleAskAiPrompt(combined, 'voice');
+          if (!cleaned) return;
+
+          if (!incompleteBuffer && isBackchannelOrFiller(cleaned)) {
+            return;
+          }
+
+          if (incompleteTimer) {
+            clearTimeout(incompleteTimer);
+            incompleteTimer = null;
+          }
+          const combined = incompleteBuffer
+            ? mergeSpeechFragments(incompleteBuffer, cleaned)
+            : cleaned;
+          const nextCount = incompleteCount + 1;
+
+          if (isBackchannelOrFiller(combined)) {
+            clearVoiceTurnBuffers(false);
+            return;
+          }
+
+          if (looksIncompleteSentence(combined) && nextCount < 3) {
+            incompleteBuffer = combined;
+            incompleteCount = nextCount;
+            incompleteTimer = setTimeout(() => {
+              const flushed = incompleteBuffer;
+              clearVoiceTurnBuffers(false);
+              if (
+                flushed &&
+                !isBackchannelOrFiller(flushed) &&
+                !isPureLeadInWithoutTopic(flushed)
+              ) {
+                void submitAutoVoiceQuestion(flushed);
+              }
+            }, INCOMPLETE_SENTENCE_DELAY_MS);
+            return;
+          }
+
+          clearVoiceTurnBuffers(false);
+          if (!isPureLeadInWithoutTopic(combined)) {
+            void submitAutoVoiceQuestion(combined);
           }
         }
       }),
@@ -468,7 +558,7 @@
         liveTranscript = null;
         listening = false;
         audioLevel = 0;
-        pendingInterviewerParts = [];
+        clearVoiceTurnBuffers(true);
         answerOpen = false;
         activeIndex = 0;
         dropFeedback = null;
@@ -552,6 +642,7 @@
     })();
 
     return () => {
+      clearVoiceTurnBuffers(true);
       window.removeEventListener('focus', onWindowFocus);
       document.removeEventListener('visibilitychange', onDocumentVisibility);
       window.removeEventListener('error', onWindowError);

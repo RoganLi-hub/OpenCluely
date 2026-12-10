@@ -21,7 +21,7 @@ use skills::loader::save_custom_skill;
 use skills::profile::{CandidateProfile, load_profile, save_profile};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use stt::vad::SILERO_VAD_MODEL_URL;
 use stt::whisper::{
@@ -48,9 +48,30 @@ pub struct AppState {
     pub download_control: DownloadControl,
     pub active_download: AtomicBool,
     pub panic_generation: AtomicU64,
+    active_streams: Mutex<HashMap<String, ActiveStreamHandle>>,
     pub updater: UpdaterRuntime,
     #[cfg(target_os = "windows")]
     pub typer: WindowsKeyTyper,
+}
+
+struct ActiveStreamHandle {
+    session_id: String,
+    streamed_chars: Arc<AtomicUsize>,
+    superseded: Arc<AtomicBool>,
+    cancel_tx: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+struct ActiveStreamGuard<'a> {
+    map: &'a Mutex<HashMap<String, ActiveStreamHandle>>,
+    request_id: String,
+}
+
+impl Drop for ActiveStreamGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.map.lock() {
+            guard.remove(&self.request_id);
+        }
+    }
 }
 
 struct ActiveFlagGuard<'a>(&'a AtomicBool);
@@ -312,6 +333,14 @@ fn toggle_hud_visibility(
 
 fn execute_panic_wipe(app: &AppHandle, state: &AppState) -> Result<HudVisibilitySnapshot, String> {
     state.panic_generation.fetch_add(1, Ordering::SeqCst);
+    if let Ok(mut streams) = state.active_streams.lock() {
+        for (_, mut handle) in streams.drain() {
+            handle.superseded.store(true, Ordering::Release);
+            if let Some(tx) = handle.cancel_tx.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
     let _ = state.pipeline.stop_listening();
     state.pipeline.clear_history();
     if let Ok(mut chats) = state.chats.lock() {
@@ -741,59 +770,95 @@ async fn dispatch_answer_prompt(
 
     let target_session_id = req.session_id.clone();
     let request_id_copy = req.request_id.clone();
+    let streamed_chars = Arc::new(AtomicUsize::new(0));
+    let superseded = Arc::new(AtomicBool::new(false));
+    let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
+    if let Ok(mut streams) = state.active_streams.lock() {
+        streams.insert(
+            request_id_copy.clone(),
+            ActiveStreamHandle {
+                session_id: target_session_id.clone(),
+                streamed_chars: Arc::clone(&streamed_chars),
+                superseded: Arc::clone(&superseded),
+                cancel_tx: Some(cancel_tx),
+            },
+        );
+    }
+    let active_stream_guard = ActiveStreamGuard {
+        map: &state.active_streams,
+        request_id: request_id_copy.clone(),
+    };
+
     let mut last_provider: Option<String> = None;
     let mut last_model: Option<String> = None;
     let mut last_latency: Option<u64> = None;
     let mut last_error: Option<String> = None;
 
-    let stream_res = state
-        .pipeline
-        .run_prompt_with_stream(
-            app,
-            &settings,
-            &profile,
-            PromptRunInput {
-                request_id: req.request_id,
-                prompt: req.prompt,
-                image_jpeg: req.image_jpeg,
-                history_override: Some(history_for_session),
-            },
-            |delta| {
-                if app
-                    .state::<AppState>()
-                    .panic_generation
-                    .load(Ordering::Acquire)
-                    != start_panic_gen
-                {
-                    return;
-                }
-                if delta.provider.is_some() {
-                    last_provider = delta.provider.clone();
-                }
-                if delta.model.is_some() {
-                    last_model = delta.model.clone();
-                }
-                if delta.latency_ms.is_some() {
-                    last_latency = delta.latency_ms;
-                }
-                if let Some(err) = &delta.error {
-                    last_error = Some(err.clone());
-                }
-                let _ = app.emit_to(
-                    "answer",
-                    "hud:answer-delta",
-                    SessionDeltaEvent {
-                        session_id: &target_session_id,
-                        delta: &delta,
-                    },
-                );
-            },
-        )
-        .await;
+    let stream_fut = state.pipeline.run_prompt_with_stream(
+        app,
+        &settings,
+        &profile,
+        PromptRunInput {
+            request_id: req.request_id,
+            prompt: req.prompt,
+            image_jpeg: req.image_jpeg,
+            history_override: Some(history_for_session),
+        },
+        |delta| {
+            if app
+                .state::<AppState>()
+                .panic_generation
+                .load(Ordering::Acquire)
+                != start_panic_gen
+                || superseded.load(Ordering::Acquire)
+            {
+                return;
+            }
+            if delta.kind == "chunk"
+                && let Some(text) = &delta.text
+            {
+                streamed_chars.fetch_add(text.chars().count(), Ordering::AcqRel);
+            }
+            if delta.provider.is_some() {
+                last_provider = delta.provider.clone();
+            }
+            if delta.model.is_some() {
+                last_model = delta.model.clone();
+            }
+            if delta.latency_ms.is_some() {
+                last_latency = delta.latency_ms;
+            }
+            if let Some(err) = &delta.error {
+                last_error = Some(err.clone());
+            }
+            let _ = app.emit_to(
+                "answer",
+                "hud:answer-delta",
+                SessionDeltaEvent {
+                    session_id: &target_session_id,
+                    delta: &delta,
+                },
+            );
+        },
+    );
+
+    let stream_res = tokio::select! {
+        res = stream_fut => Some(res),
+        _ = cancel_rx => None,
+    };
+    drop(active_stream_guard);
+
+    if superseded.load(Ordering::Acquire) {
+        return Ok(());
+    }
 
     if state.panic_generation.load(Ordering::Acquire) != start_panic_gen {
         return Err("Cancelled by panic wipe".to_string());
     }
+
+    let Some(stream_res) = stream_res else {
+        return Ok(());
+    };
 
     let (final_content, final_error) = match &stream_res {
         Ok(answer) => (Some(answer.clone()), None),
@@ -941,6 +1006,57 @@ async fn capture_and_solve(
     }
 
     Ok(summary)
+}
+
+#[tauri::command]
+fn try_supersede_early_stream(
+    app: AppHandle,
+    state: State<AppState>,
+    request_id: String,
+    max_chars: Option<usize>,
+) -> bool {
+    let limit = max_chars.unwrap_or(30);
+    let cancelled_session = {
+        let Ok(mut streams) = state.active_streams.lock() else {
+            return false;
+        };
+        let can_supersede = streams
+            .get(&request_id)
+            .is_some_and(|h| h.streamed_chars.load(Ordering::Acquire) < limit);
+        if !can_supersede {
+            return false;
+        }
+        streams.remove(&request_id).map(|mut handle| {
+            handle.superseded.store(true, Ordering::Release);
+            if let Some(tx) = handle.cancel_tx.take() {
+                let _ = tx.send(());
+            }
+            handle.session_id
+        })
+    };
+
+    let Some(session_id) = cancelled_session else {
+        return false;
+    };
+
+    let _ = app.emit_to(
+        "answer",
+        "hud:answer-superseded",
+        serde_json::json!({
+            "sessionId": session_id,
+            "requestId": request_id,
+        }),
+    );
+
+    if let Ok(mut chats) = state.chats.lock()
+        && chats.remove_entry(&session_id, &request_id)
+    {
+        let _ = save_chats(&app, &chats);
+        sync_active_chat_history(&state, &chats);
+        let _ = app.emit("hud:chats-updated", &*chats);
+    }
+    info!(request_id = %request_id, max_chars = limit, "superseded early in-flight AI stream");
+    true
 }
 
 #[tauri::command]
@@ -1654,6 +1770,7 @@ pub fn run() {
                 download_control: DownloadControl::default(),
                 active_download: AtomicBool::new(false),
                 panic_generation: AtomicU64::new(0),
+                active_streams: Mutex::new(HashMap::new()),
                 updater: UpdaterRuntime::new(env!("CARGO_PKG_VERSION")),
                 #[cfg(target_os = "windows")]
                 typer: WindowsKeyTyper::default(),
@@ -1719,6 +1836,7 @@ pub fn run() {
             delete_chat_session,
             clear_session_history,
             capture_and_solve,
+            try_supersede_early_stream,
             ask_ai_prompt,
             solve_dropped_file,
             read_dropped_text,

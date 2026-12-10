@@ -30,6 +30,25 @@ pub fn encode_pcm16_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
     wav
 }
 
+/// Strips SenseVoice / FunASR inline control tokens such as `<|zh|>`, `<|NEUTRAL|>`, `<|Speech|>`.
+pub fn strip_asr_control_tags(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(start) = rest.find("<|") {
+        out.push_str(&rest[..start]);
+        let after_open = &rest[start + 2..];
+        if let Some(end) = after_open.find("|>") {
+            rest = &after_open[end + 2..];
+        } else {
+            out.push_str(&rest[start..]);
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
 #[derive(Deserialize)]
 struct OpenAiSttResponse {
     text: Option<String>,
@@ -98,7 +117,7 @@ pub async fn transcribe_cloud(
                 return Err(format!("Groq Whisper HTTP {}", res.status()));
             }
             let body: OpenAiSttResponse = res.json().await.map_err(|e| e.to_string())?;
-            Ok(body.text.unwrap_or_default().trim().to_string())
+            Ok(strip_asr_control_tags(&body.text.unwrap_or_default()))
         }
         SttEngineMode::Deepgram => {
             let lang_param = if language.is_empty() || language == "auto" {
@@ -193,7 +212,7 @@ pub async fn transcribe_cloud(
                 return Err(format!("Custom STT HTTP {}", res.status()));
             }
             let body: OpenAiSttResponse = res.json().await.map_err(|e| e.to_string())?;
-            Ok(body.text.unwrap_or_default().trim().to_string())
+            Ok(strip_asr_control_tags(&body.text.unwrap_or_default()))
         }
         SttEngineMode::LocalWhisper => Err("local whisper selected".to_string()),
     }
@@ -209,5 +228,22 @@ mod tests {
         assert_eq!(&wav[0..4], b"RIFF");
         assert_eq!(&wav[8..12], b"WAVE");
         assert_eq!(wav.len(), 44 + 8);
+    }
+
+    #[test]
+    fn strip_asr_control_tags_removes_sensevoice_tokens() {
+        assert_eq!(
+            strip_asr_control_tags("<|zh|><|NEUTRAL|><|Speech|><|woitn|>等价类划分怎么用"),
+            "等价类划分怎么用"
+        );
+        assert_eq!(strip_asr_control_tags("<|zh|><|NOSPEECH|>"), "");
+        assert_eq!(
+            strip_asr_control_tags("Python 装饰器原理"),
+            "Python 装饰器原理"
+        );
+        assert_eq!(
+            strip_asr_control_tags("保留未闭合 <|tag 文本"),
+            "保留未闭合 <|tag 文本"
+        );
     }
 }

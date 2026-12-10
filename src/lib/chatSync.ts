@@ -275,3 +275,37 @@ export function mergeBackendChats(
     activeIndex: nextActiveIndex,
   };
 }
+
+export function removeAnswerEntry(
+  sessions: ChatSession[],
+  activeChatId: string,
+  activeIndex: number,
+  sessionId: string,
+  requestId: string
+): ChatSyncResult {
+  const targetId = sessionId || activeChatId;
+  let removed = false;
+  const nextSessions = sessions.map((session) => {
+    if (session.id !== targetId) return session;
+    const filtered = session.entries.filter((entry) => entry.id !== requestId);
+    if (filtered.length === session.entries.length) return session;
+    removed = true;
+    return {
+      ...session,
+      entries: filtered,
+    };
+  });
+
+  if (!removed) {
+    return { sessions, activeChatId, activeIndex };
+  }
+
+  const activeSession = nextSessions.find((s) => s.id === activeChatId);
+  const nextCount = activeSession?.entries.length ?? 0;
+  const nextActiveIndex = Math.max(0, Math.min(activeIndex, Math.max(0, nextCount - 1)));
+  return {
+    sessions: nextSessions,
+    activeChatId,
+    activeIndex: nextActiveIndex,
+  };
+}

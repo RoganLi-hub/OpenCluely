@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyAnswerDelta, mergeBackendChats, upsertAnswerInit } from './chatSync';
+import {
+  applyAnswerDelta,
+  mergeBackendChats,
+  removeAnswerEntry,
+  upsertAnswerInit,
+} from './chatSync';
 import type { ChatSession } from './types';
 
 function baseSessions(): ChatSession[] {
@@ -125,5 +130,32 @@ describe('chatSync cold-start & streaming resilience', () => {
     expect(res.sessions).toHaveLength(1);
     expect(res.activeChatId).toBe('default-chat');
     expect(res.missedInit).toBe(false);
+  });
+
+  it('removes a superseded early streaming entry cleanly', () => {
+    const s1 = upsertAnswerInit(baseSessions(), 'default-chat', {
+      sessionId: 'default-chat',
+      requestId: 'req-1',
+      prompt: '什么是等价类划分',
+      source: 'voice',
+      skillId: 'custom',
+    });
+    const s2 = upsertAnswerInit(s1.sessions, s1.activeChatId, {
+      sessionId: 'default-chat',
+      requestId: 'req-2',
+      prompt: '什么是等价类划分，能举个例子吗',
+      source: 'voice',
+      skillId: 'custom',
+    });
+    const afterRemove = removeAnswerEntry(
+      s2.sessions,
+      s2.activeChatId,
+      s2.activeIndex,
+      'default-chat',
+      'req-1'
+    );
+    expect(afterRemove.sessions[0].entries).toHaveLength(1);
+    expect(afterRemove.sessions[0].entries[0].id).toBe('req-2');
+    expect(afterRemove.activeIndex).toBe(0);
   });
 });

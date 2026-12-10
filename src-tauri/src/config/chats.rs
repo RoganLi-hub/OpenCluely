@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-const MAX_HISTORY_MESSAGES: usize = 30;
+const MAX_HISTORY_MESSAGES: usize = 6;
 const MAX_TITLE_CHARS: usize = 42;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -173,6 +173,20 @@ impl ChatStore {
             }
             entry.error = error;
             entry.streaming = false;
+        }
+    }
+
+    pub fn remove_entry(&mut self, session_id: &str, request_id: &str) -> bool {
+        let Some(session) = self.sessions.iter_mut().find(|s| s.id == session_id) else {
+            return false;
+        };
+        let prev_len = session.entries.len();
+        session.entries.retain(|e| e.id != request_id);
+        if session.entries.len() != prev_len {
+            session.updated_at = now_ms();
+            true
+        } else {
+            false
         }
     }
 
@@ -387,5 +401,68 @@ mod tests {
         store.delete_session(&first_id).unwrap();
         assert_eq!(store.sessions.len(), 1);
         assert!(store.sessions[0].entries.is_empty());
+    }
+
+    #[test]
+    fn history_messages_are_capped_to_recent_three_turns() {
+        let mut store = ChatStore::default();
+        let session_id = store.active_session_id.clone();
+        for idx in 1..=5 {
+            store.upsert_entry_init(
+                &session_id,
+                StoredAnswerEntry {
+                    id: format!("req-{idx}"),
+                    prompt: format!("Q{idx}"),
+                    source: "voice".into(),
+                    skill_id: "custom".into(),
+                    provider: Some("custom".into()),
+                    model: Some("deepseek-flash".into()),
+                    latency_ms: Some(200),
+                    ocr_elapsed_ms: None,
+                    content: format!("A{idx}"),
+                    streaming: false,
+                    error: None,
+                    created_at: idx as u64,
+                },
+            );
+        }
+
+        // Local UI retains all 5 entries while LLM context only receives the latest 3 turns (6 messages).
+        assert_eq!(store.sessions[0].entries.len(), 5);
+        let hist = store.history_messages_for(&session_id);
+        assert_eq!(hist.len(), 6);
+        assert_eq!(hist[0].text, "Q3");
+        assert_eq!(hist[1].text, "A3");
+        assert_eq!(hist[4].text, "Q5");
+        assert_eq!(hist[5].text, "A5");
+    }
+
+    #[test]
+    fn remove_entry_drops_matching_entry_only() {
+        let mut store = ChatStore::default();
+        let session_id = store.active_session_id.clone();
+        for id in ["req-a", "req-b"] {
+            store.upsert_entry_init(
+                &session_id,
+                StoredAnswerEntry {
+                    id: id.into(),
+                    prompt: format!("Prompt {id}"),
+                    source: "voice".into(),
+                    skill_id: "custom".into(),
+                    provider: None,
+                    model: None,
+                    latency_ms: None,
+                    ocr_elapsed_ms: None,
+                    content: String::new(),
+                    streaming: true,
+                    error: None,
+                    created_at: 1,
+                },
+            );
+        }
+        assert!(store.remove_entry(&session_id, "req-a"));
+        assert!(!store.remove_entry(&session_id, "req-missing"));
+        assert_eq!(store.sessions[0].entries.len(), 1);
+        assert_eq!(store.sessions[0].entries[0].id, "req-b");
     }
 }

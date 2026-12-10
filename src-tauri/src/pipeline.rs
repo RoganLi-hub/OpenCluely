@@ -25,7 +25,7 @@ use crate::platform::windows::{
     ocr::WindowsOcrEngine,
 };
 
-const MAX_HISTORY_MESSAGES: usize = 30;
+const MAX_HISTORY_MESSAGES: usize = 6;
 const MAX_DROPPED_TEXT_BYTES: u64 = 512 * 1024;
 const MAX_DROPPED_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 
@@ -133,7 +133,11 @@ pub struct PromptRunInput {
 impl PipelineRuntime {
     pub fn new(models_dir: PathBuf) -> Self {
         let http_client = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
             .timeout(std::time::Duration::from_secs(90))
+            .pool_idle_timeout(std::time::Duration::from_secs(90))
+            .pool_max_idle_per_host(4)
+            .tcp_keepalive(std::time::Duration::from_secs(30))
             .build()
             .expect("failed building reqwest HTTPS client");
 

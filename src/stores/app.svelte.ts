@@ -174,13 +174,20 @@ export function createHudClient() {
         skipIfUnchanged,
       });
     },
+    async trySupersedeEarlyStream(requestId: string, maxChars = 30): Promise<boolean> {
+      return invoke<boolean>('try_supersede_early_stream', {
+        requestId,
+        maxChars,
+      });
+    },
     async askAiPrompt(
       prompt: string,
-      source: 'chat' | 'voice' = 'chat'
+      source: 'chat' | 'voice' = 'chat',
+      requestId?: string
     ): Promise<void> {
-      const requestId = crypto.randomUUID();
+      const id = requestId ?? crypto.randomUUID();
       return invoke('ask_ai_prompt', {
-        requestId,
+        requestId: id,
         prompt,
         source,
       });
@@ -291,6 +298,11 @@ export function createHudClient() {
     },
     onAnswerDelta(cb: (delta: StreamDelta) => void) {
       return listen<StreamDelta>('hud:answer-delta', (e) => cb(e.payload));
+    },
+    onAnswerSuperseded(cb: (payload: { sessionId: string; requestId: string }) => void) {
+      return listen<{ sessionId: string; requestId: string }>('hud:answer-superseded', (e) =>
+        cb(e.payload)
+      );
     },
     onTranscriptLine(cb: (line: TranscriptLine) => void) {
       return listen<TranscriptLine>('hud:transcript-line', (e) => cb(e.payload));
