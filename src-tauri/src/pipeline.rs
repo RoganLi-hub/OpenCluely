@@ -8,11 +8,13 @@ use crate::platform::traits::{
 use crate::skills::loader::resolve_system_prompt;
 use crate::skills::profile::CandidateProfile;
 use crate::stt::cloud_stt;
-use crate::stt::vad::{AdaptiveRmsVad, SileroVadGgml, TurnAction, TurnDetector, VadScorer};
+use crate::stt::vad::{
+    AdaptiveRmsVad, SileroVadGgml, TurnAction, TurnDetector, VadScorer, is_whisper_hallucination,
+};
 use crate::stt::whisper::{WhisperEngine, model_metadata};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
@@ -28,8 +30,20 @@ use crate::platform::windows::{
 const MAX_HISTORY_MESSAGES: usize = 6;
 const MAX_DROPPED_TEXT_BYTES: u64 = 512 * 1024;
 const MAX_DROPPED_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+#[cfg(target_os = "windows")]
+const MAX_PARTIAL_SAMPLES: usize = 16_000 * 16;
 
 static NEXT_TRANSCRIPT_TURN: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(target_os = "windows")]
+struct PartialBusyGuard(Arc<AtomicBool>);
+
+#[cfg(target_os = "windows")]
+impl Drop for PartialBusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DroppedFileKind {
@@ -267,6 +281,12 @@ impl PipelineRuntime {
                 let mut loop_detector = TurnDetector::new(16_000, settings.vad_silence_ms);
                 let mut mic_buf = Vec::<f32>::with_capacity(1024);
                 let mut loop_buf = Vec::<f32>::with_capacity(1024);
+                let mic_turn_gen = Arc::new(AtomicU64::new(0));
+                let loop_turn_gen = Arc::new(AtomicU64::new(0));
+                let mic_partial_busy = Arc::new(AtomicBool::new(false));
+                let loop_partial_busy = Arc::new(AtomicBool::new(false));
+                let mic_has_live_text = Arc::new(AtomicBool::new(false));
+                let loop_has_live_text = Arc::new(AtomicBool::new(false));
                 let mut last_err_emit = std::time::Instant::now()
                     .checked_sub(std::time::Duration::from_secs(10))
                     .unwrap_or_else(std::time::Instant::now);
@@ -299,32 +319,108 @@ impl PipelineRuntime {
                                 let prob = scorer.speech_probability(&frame);
                                 match detector.push_frame(chunk.source, &frame, prob) {
                                     TurnAction::None => {}
-                                    TurnAction::EmitPartial { source, .. } => {
-                                        // Avoid blocking the audio loop with repeated mid-sentence Whisper runs.
-                                        let turn_seq = NEXT_TRANSCRIPT_TURN.load(Ordering::Acquire);
-                                        let _ = app.emit(
-                                            "hud:transcript-line",
-                                            TranscriptEventPayload {
-                                                id: format!("live-{turn_seq}"),
-                                                speaker: speaker_label(source),
-                                                text: "正在接收语音，停顿后立即转写...".to_string(),
-                                                is_final: false,
-                                                timestamp: now_ms(),
-                                            },
-                                        );
+                                    TurnAction::EmitPartial { source, samples } => {
+                                        let (turn_gen, partial_busy, has_live_text) = match source {
+                                            AudioSourceKind::Microphone => (
+                                                &mic_turn_gen,
+                                                &mic_partial_busy,
+                                                &mic_has_live_text,
+                                            ),
+                                            AudioSourceKind::Loopback => (
+                                                &loop_turn_gen,
+                                                &loop_partial_busy,
+                                                &loop_has_live_text,
+                                            ),
+                                        };
+                                        let use_cloud_partial = settings.stt_engine != SttEngineMode::LocalWhisper
+                                            && (source == AudioSourceKind::Loopback
+                                                || settings.audio_source_mode == AudioSourceMode::Mic);
+
+                                        if use_cloud_partial {
+                                            let expected_gen = turn_gen.load(Ordering::Acquire);
+                                            if partial_busy
+                                                .compare_exchange(
+                                                    false,
+                                                    true,
+                                                    Ordering::AcqRel,
+                                                    Ordering::Acquire,
+                                                )
+                                                .is_ok()
+                                            {
+                                                let partial_samples = if samples.len() > MAX_PARTIAL_SAMPLES {
+                                                    samples[samples.len() - MAX_PARTIAL_SAMPLES..].to_vec()
+                                                } else {
+                                                    samples
+                                                };
+                                                let app_bg = app.clone();
+                                                let whisper_bg = Arc::clone(&whisper);
+                                                let http_bg = http.clone();
+                                                let settings_bg = settings.clone();
+                                                let turn_gen_bg = Arc::clone(turn_gen);
+                                                let has_live_bg = Arc::clone(has_live_text);
+                                                let busy_guard = PartialBusyGuard(Arc::clone(partial_busy));
+                                                tauri::async_runtime::spawn(async move {
+                                                    let _guard = busy_guard;
+                                                    if let Ok(text) = transcribe_turn(
+                                                        &whisper_bg,
+                                                        &http_bg,
+                                                        &settings_bg,
+                                                        partial_samples,
+                                                    )
+                                                    .await
+                                                        && !text.is_empty()
+                                                        && !is_whisper_hallucination(&text)
+                                                        && turn_gen_bg.load(Ordering::Acquire) == expected_gen
+                                                    {
+                                                        has_live_bg.store(true, Ordering::Release);
+                                                        let _ = app_bg.emit(
+                                                            "hud:transcript-line",
+                                                            TranscriptEventPayload {
+                                                                id: format!("live-{expected_gen}"),
+                                                                speaker: speaker_label(source),
+                                                                text,
+                                                                is_final: false,
+                                                                timestamp: now_ms(),
+                                                            },
+                                                        );
+                                                    }
+                                                });
+                                            }
+                                        } else {
+                                            // Avoid blocking the audio loop with repeated mid-sentence local Whisper runs.
+                                            let turn_seq = NEXT_TRANSCRIPT_TURN.load(Ordering::Acquire);
+                                            let _ = app.emit(
+                                                "hud:transcript-line",
+                                                TranscriptEventPayload {
+                                                    id: format!("live-{turn_seq}"),
+                                                    speaker: speaker_label(source),
+                                                    text: "正在接收语音，停顿后立即转写...".to_string(),
+                                                    is_final: false,
+                                                    timestamp: now_ms(),
+                                                },
+                                            );
+                                        }
                                     }
                                     TurnAction::FinalizeTurn { source, samples } => {
+                                        let (turn_gen, has_live_text) = match source {
+                                            AudioSourceKind::Microphone => (&mic_turn_gen, &mic_has_live_text),
+                                            AudioSourceKind::Loopback => (&loop_turn_gen, &loop_has_live_text),
+                                        };
+                                        turn_gen.fetch_add(1, Ordering::AcqRel);
+                                        let had_live_text = has_live_text.swap(false, Ordering::AcqRel);
                                         let turn_seq = NEXT_TRANSCRIPT_TURN.fetch_add(1, Ordering::AcqRel) + 1;
-                                        let _ = app.emit(
-                                            "hud:transcript-line",
-                                            TranscriptEventPayload {
-                                                id: format!("live-{turn_seq}"),
-                                                speaker: speaker_label(source),
-                                                text: "正在转写语音...".to_string(),
-                                                is_final: false,
-                                                timestamp: now_ms(),
-                                            },
-                                        );
+                                        if !had_live_text {
+                                            let _ = app.emit(
+                                                "hud:transcript-line",
+                                                TranscriptEventPayload {
+                                                    id: format!("live-{turn_seq}"),
+                                                    speaker: speaker_label(source),
+                                                    text: "正在转写语音...".to_string(),
+                                                    is_final: false,
+                                                    timestamp: now_ms(),
+                                                },
+                                            );
+                                        }
                                         match transcribe_turn(&whisper, &http, &settings, samples).await {
                                             Ok(text) if !text.is_empty() => {
                                                 let _ = app.emit(
@@ -383,6 +479,10 @@ impl PipelineRuntime {
                         }
                     }
                 }
+
+                // Invalidate any late in-flight partial previews before draining on stop.
+                mic_turn_gen.fetch_add(1, Ordering::AcqRel);
+                loop_turn_gen.fetch_add(1, Ordering::AcqRel);
 
                 // Flush trailing buffered speech immediately on both channels when stopping.
                 for detector in [&mut mic_detector, &mut loop_detector] {

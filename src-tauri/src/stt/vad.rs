@@ -144,6 +144,9 @@ pub struct TurnDetector {
     min_speech_ms: u32,
     max_segment_ms: u32,
     partial_interval_samples: usize,
+    pause_partial_min_samples: usize,
+    pause_partial_delay_ms: u32,
+    pause_partial_emitted: bool,
     pre_roll_samples: usize,
     active: bool,
     silence_accum_ms: u32,
@@ -158,13 +161,17 @@ impl TurnDetector {
     pub fn new(sample_rate: u32, silence_hangover_ms: u32) -> Self {
         let rate = sample_rate.max(8000);
         let pre_roll_samples = ((rate as usize) * 250) / 1000;
-        let partial_interval_samples = ((rate as usize) * 900) / 1000;
+        let partial_interval_samples = ((rate as usize) * 800) / 1000;
+        let pause_partial_min_samples = ((rate as usize) * 350) / 1000;
         Self {
             sample_rate: rate,
             silence_hangover_ms: silence_hangover_ms.clamp(400, 5000),
             min_speech_ms: 280,
             max_segment_ms: 20_000,
             partial_interval_samples,
+            pause_partial_min_samples,
+            pause_partial_delay_ms: 350,
+            pause_partial_emitted: false,
             pre_roll_samples,
             active: false,
             silence_accum_ms: 0,
@@ -205,6 +212,7 @@ impl TurnDetector {
                 self.active = true;
                 self.active_source = source;
                 self.silence_accum_ms = 0;
+                self.pause_partial_emitted = false;
                 self.samples_since_partial = samples.len();
                 self.utterance.clear();
                 self.utterance.extend(self.pre_roll.iter().copied());
@@ -227,6 +235,7 @@ impl TurnDetector {
 
         if is_speech {
             self.silence_accum_ms = 0;
+            self.pause_partial_emitted = false;
             if self.samples_since_partial >= self.partial_interval_samples {
                 self.samples_since_partial = 0;
                 return TurnAction::EmitPartial {
@@ -240,6 +249,17 @@ impl TurnDetector {
         self.silence_accum_ms += frame_ms;
         if self.silence_accum_ms >= self.silence_hangover_ms {
             return self.finalize_internal();
+        }
+        if !self.pause_partial_emitted
+            && self.silence_accum_ms >= self.pause_partial_delay_ms
+            && self.samples_since_partial >= self.pause_partial_min_samples
+        {
+            self.pause_partial_emitted = true;
+            self.samples_since_partial = 0;
+            return TurnAction::EmitPartial {
+                source: self.active_source,
+                samples: self.utterance.clone(),
+            };
         }
 
         TurnAction::None
@@ -259,6 +279,7 @@ impl TurnDetector {
         let source = self.active_source;
         self.active = false;
         self.silence_accum_ms = 0;
+        self.pause_partial_emitted = false;
         self.samples_since_partial = 0;
         self.pre_roll.clear();
 
@@ -343,5 +364,27 @@ mod tests {
         assert!(!is_whisper_hallucination(
             "How does a B-tree handle page splits?"
         ));
+    }
+
+    #[test]
+    fn turn_detector_emits_fast_live_partial_during_short_pause() {
+        let mut detector = TurnDetector::new(16_000, 1000);
+        let speech_50ms = frame(800, 0.2);
+        let silent_50ms = frame(800, 0.0);
+
+        for _ in 0..10 {
+            let _ = detector.push_frame(AudioSourceKind::Loopback, &speech_50ms, 0.9);
+        }
+        let mut saw_partial = false;
+        for _ in 0..8 {
+            if matches!(
+                detector.push_frame(AudioSourceKind::Loopback, &silent_50ms, 0.05),
+                TurnAction::EmitPartial { .. }
+            ) {
+                saw_partial = true;
+                break;
+            }
+        }
+        assert!(saw_partial, "expected early live partial after 350ms pause");
     }
 }

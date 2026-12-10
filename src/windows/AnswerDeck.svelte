@@ -168,7 +168,19 @@
   );
 
   const fontSizeClass = $derived(
-    fontScale === 0 ? 'text-[12px]' : fontScale === 2 ? 'text-[15px]' : 'text-[13.5px]'
+    fontScale === 0 ? 'text-[12.5px]' : fontScale === 2 ? 'text-[16px]' : 'text-[14px]'
+  );
+  const questionSizeClass = $derived(
+    fontScale === 0 ? 'text-[14px]' : fontScale === 2 ? 'text-[18px]' : 'text-[16px]'
+  );
+  const liveCaptionSizeClass = $derived(
+    fontScale === 0 ? 'text-[13.5px]' : fontScale === 2 ? 'text-[17.5px]' : 'text-[15.5px]'
+  );
+  const isLivePlaceholder = $derived(
+    !liveTranscript ||
+      liveTranscript.text.startsWith('正在接收语音') ||
+      liveTranscript.text.startsWith('正在转写语音') ||
+      liveTranscript.text.startsWith('正在识别')
   );
 
   // Auto-select latest snippet index without forcibly opening the Code Sidebar.
@@ -403,7 +415,7 @@
               if (fontScale > 0) fontScale = (fontScale - 1) as 0 | 1 | 2;
             }}
             class="px-1.5 py-0.5 text-[10px] font-mono text-slate-300 hover:bg-white/10 disabled:opacity-30 cursor-pointer"
-            title="缩小回答字号"
+            title="缩小问题与回答字号"
           >
             A-
           </button>
@@ -414,7 +426,7 @@
               if (fontScale < 2) fontScale = (fontScale + 1) as 0 | 1 | 2;
             }}
             class="px-1.5 py-0.5 text-[10px] font-mono text-slate-300 hover:bg-white/10 disabled:opacity-30 border-l border-white/10 cursor-pointer"
-            title="放大回答字号"
+            title="放大问题与回答字号"
           >
             A+
           </button>
@@ -608,18 +620,26 @@
 
     <!-- Live Voice Captions Ticker -->
     {#if listening || liveTranscript}
-      <div class="px-3 py-1.5 border-b border-white/10 bg-cyan-950/30 text-[11px] flex items-start justify-between gap-2 shrink-0">
-        <div class="flex items-start gap-2 min-w-0 flex-1">
-          <span class="font-mono uppercase text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 shrink-0 mt-0.5 {listening ? 'led-pulse' : ''}">
+      <div class="px-3.5 py-2 border-b border-cyan-400/20 bg-cyan-950/45 flex items-start justify-between gap-2.5 shrink-0">
+        <div class="flex items-start gap-2.5 min-w-0 flex-1">
+          <span class="font-mono uppercase text-[10.5px] px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-100 border border-cyan-400/30 shrink-0 mt-0.5 {listening ? 'led-pulse' : ''}">
             {liveTranscript
               ? liveTranscript.speaker === 'you'
-                ? '我'
-                : '对方'
+                ? liveTranscript.isFinal || isLivePlaceholder
+                  ? '我'
+                  : '我 · 识别中'
+                : liveTranscript.isFinal || isLivePlaceholder
+                  ? '对方'
+                  : '对方 · 识别中'
               : `语音 · ${settings.audioSourceMode === 'dual' ? '双路' : settings.audioSourceMode === 'loopback' ? '系统' : '麦克风'}`}
           </span>
-          <span class="line-clamp-3 leading-snug text-slate-200 break-words">
-            {liveTranscript ? liveTranscript.text : '正在监听语音... 请说话或播放会议声音'}
-          </span>
+          <div class="max-h-32 overflow-y-auto hud-scroll flex-1 min-w-0 {liveCaptionSizeClass} leading-snug break-words {isLivePlaceholder ? 'text-slate-300 font-normal' : 'text-cyan-50 font-medium'}">
+            {#if liveTranscript}
+              <span>{liveTranscript.text}</span>{#if !liveTranscript.isFinal && !isLivePlaceholder}<span class="inline-block w-1.5 h-4 ml-1 align-middle bg-cyan-300/90 led-pulse rounded-[1px]"></span>{/if}
+            {:else}
+              正在监听语音... 请说话或播放会议声音
+            {/if}
+          </div>
         </div>
         <div class="flex items-center gap-1 shrink-0 mt-0.5">
           {#if onToggleAutoAnswer}
@@ -634,15 +654,17 @@
               自动解答：{(settings.autoVoiceAnswer ?? true) ? '开' : '关'}
             </button>
           {/if}
-          {#if liveTranscript?.isFinal && liveTranscript.text.trim()}
+          {#if liveTranscript && !isLivePlaceholder && liveTranscript.text.trim()}
             <button
               type="button"
               aria-disabled={Boolean(aiBlockedReason)}
-              onclick={() => onSolveTranscript(liveTranscript.text)}
+              onclick={() => {
+                if (liveTranscript) onSolveTranscript(liveTranscript.text);
+              }}
               class="shrink-0 rounded px-2 py-0.5 text-[10px] font-medium {aiBlockedReason
                 ? 'bg-rose-500/20 text-rose-200 opacity-65 cursor-not-allowed'
                 : 'bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 cursor-pointer'}"
-              title={aiBlockedReason ?? '立即将识别到的提问发送给 AI 解答'}
+              title={aiBlockedReason ?? '立即将当前识别到的提问发送给 AI 解答'}
             >
               AI 回答
             </button>
@@ -671,12 +693,12 @@
         {:else}
           {#each renderedEntries as item, idx (item.entry.id)}
             <div data-entry-idx={idx} class="space-y-2 {idx > 0 ? 'pt-3 border-t border-white/10' : ''}">
-              <div class="flex items-center gap-2">
-                <span class="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/10 text-emerald-300 shrink-0">
+              <div class="rounded-xl border border-emerald-400/20 bg-white/[0.045] px-3 py-2 flex items-start gap-2.5">
+                <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/25 shrink-0 mt-0.5">
                   {sourceBadgeLabel(item.entry.source)}
                 </span>
                 {#if item.entry.prompt}
-                  <div class="text-[11px] text-slate-400 border-l-2 border-emerald-400/50 pl-2 line-clamp-2">
+                  <div class="{questionSizeClass} font-semibold text-white/95 leading-snug break-words flex-1 min-w-0">
                     {item.entry.prompt}
                   </div>
                 {/if}
