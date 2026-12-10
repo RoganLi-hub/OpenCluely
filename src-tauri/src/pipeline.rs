@@ -226,7 +226,8 @@ impl PipelineRuntime {
                 );
             }
             SttEngineMode::CustomStt if secrets::load_api_key("custom_stt").is_none() => {
-                return Err("国内/自定义云端语音未配置密钥，请在「语音与识别」填写。".to_string());
+                let msg = "国内/自定义云端语音未配置密钥，请在「语音与识别」填写。";
+                return Err(msg.to_string());
             }
             _ => {}
         }
@@ -711,7 +712,8 @@ async fn transcribe_turn(
             let key = secrets::load_api_key("azure_speech")
                 .ok_or_else(|| "Missing Azure Speech key in Credential Manager".to_string())?;
             let region = secrets::load_api_key("azure_region");
-            cloud_stt::transcribe_cloud(http, settings, &key, region.as_deref(), &samples).await
+            let reg = region.as_deref();
+            cloud_stt::transcribe_cloud(http, settings, &key, reg, &samples).await
         }
         SttEngineMode::CustomStt => {
             let key = secrets::load_api_key("custom_stt")

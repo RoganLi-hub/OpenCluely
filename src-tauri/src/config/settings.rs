@@ -102,8 +102,8 @@ impl Default for AppSettings {
             stt_engine: SttEngineMode::LocalWhisper,
             whisper_model: WhisperModelId::SmallQ5,
             whisper_language: "zh".to_string(),
-            stt_base_url: Some("https://api.siliconflow.cn/v1/audio/transcriptions".to_string()),
-            stt_model: Some("FunAudioLLM/SenseVoiceSmall".to_string()),
+            stt_base_url: Some(DEFAULT_CUSTOM_STT_URL.to_string()),
+            stt_model: Some(DEFAULT_CUSTOM_STT_MODEL.to_string()),
             auto_voice_answer: default_auto_voice_answer(),
             vad_silence_ms: 1200,
             ocr_prefer_text_fast_path: true,
@@ -166,6 +166,8 @@ impl Default for AppSettings {
 
 /// Groq model for new Groq routes. Groq names it as the replacement for the retired model.
 const DEFAULT_GROQ_MODEL: &str = "openai/gpt-oss-120b";
+const DEFAULT_CUSTOM_STT_URL: &str = "https://api.siliconflow.cn/v1/audio/transcriptions";
+const DEFAULT_CUSTOM_STT_MODEL: &str = "FunAudioLLM/SenseVoiceSmall";
 /// Groq shut this model down on 2026-08-16, so a route that names it gets only errors.
 const RETIRED_GROQ_MODEL: &str = "llama-3.3-70b-versatile";
 

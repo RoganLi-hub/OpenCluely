@@ -10,6 +10,10 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
+const ZH_LANGS: &[&str] = &["", "auto", "zh", "chinese", "zh-cn"];
+const ZH_INITIAL_PROMPT: &str =
+    "以下是简体中文技术交流，常见词汇：软件测试、测试用例、接口测试、性能测试、幂等性、Python、Java、Pytest、Selenium、JMeter、Postman、MySQL、Linux、Redis、HTTP。";
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WhisperModelSpec {
@@ -237,10 +241,8 @@ impl WhisperEngine {
             }));
         }
 
-        if matches!(normalized_lang.as_str(), "" | "auto" | "zh" | "chinese" | "zh-cn") {
-            params.set_initial_prompt(
-                "以下是简体中文技术交流，常见词汇：软件测试、测试用例、接口测试、性能测试、幂等性、Python、Java、Pytest、Selenium、JMeter、Postman、MySQL、Linux、Redis、HTTP。",
-            );
+        if ZH_LANGS.contains(&normalized_lang.as_str()) {
+            params.set_initial_prompt(ZH_INITIAL_PROMPT);
         }
 
         state
