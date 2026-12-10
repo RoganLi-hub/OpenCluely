@@ -31,6 +31,7 @@ pub enum SttEngineMode {
     GroqWhisper,
     Deepgram,
     AzureRest,
+    CustomStt,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -57,6 +58,10 @@ fn default_typer_delay_secs() -> u8 {
     5
 }
 
+fn default_auto_voice_answer() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -66,6 +71,12 @@ pub struct AppSettings {
     pub stt_engine: SttEngineMode,
     pub whisper_model: WhisperModelId,
     pub whisper_language: String,
+    #[serde(default)]
+    pub stt_base_url: Option<String>,
+    #[serde(default)]
+    pub stt_model: Option<String>,
+    #[serde(default = "default_auto_voice_answer")]
+    pub auto_voice_answer: bool,
     pub vad_silence_ms: u32,
     pub ocr_prefer_text_fast_path: bool,
     pub live_watch_enabled: bool,
@@ -91,7 +102,10 @@ impl Default for AppSettings {
             stt_engine: SttEngineMode::LocalWhisper,
             whisper_model: WhisperModelId::SmallQ5,
             whisper_language: "zh".to_string(),
-            vad_silence_ms: 1800,
+            stt_base_url: Some("https://api.siliconflow.cn/v1/audio/transcriptions".to_string()),
+            stt_model: Some("FunAudioLLM/SenseVoiceSmall".to_string()),
+            auto_voice_answer: default_auto_voice_answer(),
+            vad_silence_ms: 1200,
             ocr_prefer_text_fast_path: true,
             live_watch_enabled: false,
             live_watch_interval_ms: 2500,

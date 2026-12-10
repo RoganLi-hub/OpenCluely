@@ -39,7 +39,10 @@ export const defaultSettings: AppSettings = {
   sttEngine: 'local_whisper',
   whisperModel: 'small.q5_0',
   whisperLanguage: 'zh',
-  vadSilenceMs: 1800,
+  sttBaseUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions',
+  sttModel: 'FunAudioLLM/SenseVoiceSmall',
+  autoVoiceAnswer: true,
+  vadSilenceMs: 1200,
   ocrPreferTextFastPath: true,
   liveWatchEnabled: false,
   liveWatchIntervalMs: 2500,
@@ -315,6 +318,9 @@ export function createHudClient() {
     },
     onAudioError(cb: (message: string) => void) {
       return listen<string>('hud:audio-error', (e) => cb(e.payload));
+    },
+    onAudioLevel(cb: (level: number) => void) {
+      return listen<number>('hud:audio-level', (e) => cb(e.payload));
     },
     onVisibilityChanged(cb: (snap: HudVisibilitySnapshot) => void) {
       return listen<HudVisibilitySnapshot>('hud:visibility-changed', (e) => cb(e.payload));

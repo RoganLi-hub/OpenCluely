@@ -83,6 +83,16 @@ export function checkVoiceReadiness(
         };
       }
       return READY_STATUS;
+    case 'custom_stt':
+      if (!apiKeysConfigured.custom_stt) {
+        return {
+          ready: false,
+          shortReason: '未配置云端语音密钥',
+          message: '国内/自定义云端语音密钥未配置，请在「偏好设置 → 语音与识别」中添加。',
+          needsSettings: true,
+        };
+      }
+      return READY_STATUS;
   }
 }
 

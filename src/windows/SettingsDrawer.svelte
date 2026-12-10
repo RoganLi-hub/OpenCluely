@@ -565,6 +565,7 @@
                 value={draft.sttEngine}
                 options={[
                   { id: 'local_whisper', label: '本地离线语音（免密钥）' },
+                  { id: 'custom_stt', label: '国内极速云端语音（硅基流动 / 自定义）' },
                   { id: 'groq_whisper', label: 'Groq 云端语音' },
                   { id: 'deepgram', label: 'Deepgram Nova-3' },
                   { id: 'azure_rest', label: 'Azure 语音服务' },
@@ -684,6 +685,92 @@
               </p>
             {/if}
           </div>
+
+          <div class="space-y-1.5 pt-1">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="flex items-center gap-1.5 font-medium">
+                  <span>对方说完自动实时解答</span>
+                  <button type="button" onclick={() => toggleInfo('autoVoiceAnswer')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="查看说明">
+                    <Info class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div class="text-[11px] text-slate-400">识别到对方完整提问后自动发给 AI，并自动弹出回答面板</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={draft.autoVoiceAnswer ?? true}
+                onchange={(e) => {
+                  const next = clonePlain(draft);
+                  next.autoVoiceAnswer = e.currentTarget.checked;
+                  commit(next);
+                }}
+                class="accent-emerald-400 cursor-pointer"
+              />
+            </div>
+            {#if openInfoKey === 'autoVoiceAnswer'}
+              <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
+                开启后会自动跳过“你好”“听得见吗”等短寒暄，仅在对方说完完整问题时立刻触发解答；也可在回答面板顶部随时一键开关。
+              </p>
+            {/if}
+          </div>
+
+          {#if draft.sttEngine === 'custom_stt'}
+            <div class="pt-2 border-t border-white/10 space-y-2">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-medium">国内 / 自定义云端语音配置（OpenAI 兼容接口）</span>
+                {#if apiKeysConfigured.custom_stt}
+                  <span class="text-[10px] font-mono text-emerald-300">已存密钥</span>
+                {/if}
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <input
+                  type="text"
+                  value={draft.sttBaseUrl ?? 'https://api.siliconflow.cn/v1/audio/transcriptions'}
+                  onchange={(e) => {
+                    const next = clonePlain(draft);
+                    next.sttBaseUrl = e.currentTarget.value.trim();
+                    commit(next);
+                  }}
+                  placeholder="语音接口 URL（默认硅基流动）"
+                  class="rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-100 outline-none focus:border-emerald-400/50"
+                />
+                <input
+                  type="text"
+                  value={draft.sttModel ?? 'FunAudioLLM/SenseVoiceSmall'}
+                  onchange={(e) => {
+                    const next = clonePlain(draft);
+                    next.sttModel = e.currentTarget.value.trim();
+                    commit(next);
+                  }}
+                  placeholder="语音模型名（默认 FunAudioLLM/SenseVoiceSmall）"
+                  class="rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-100 outline-none focus:border-emerald-400/50"
+                />
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input
+                  type="password"
+                  value={keyInputs.custom_stt ?? ''}
+                  oninput={(e) => (keyInputs.custom_stt = e.currentTarget.value)}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') saveKeyInput('custom_stt', '云端语音');
+                  }}
+                  placeholder={apiKeysConfigured.custom_stt ? '••••••••••••（输入新密钥以替换）' : '粘贴硅基流动或自定义语音 API 密钥'}
+                  class="flex-1 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-mono text-slate-200 outline-none focus:border-emerald-400/50"
+                />
+                <button
+                  type="button"
+                  onclick={() => saveKeyInput('custom_stt', '云端语音')}
+                  class="rounded-lg bg-white/10 hover:bg-emerald-500/25 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 cursor-pointer"
+                >
+                  保存
+                </button>
+              </div>
+              <p class="text-[10px] text-slate-400">
+                推荐使用硅基流动（siliconflow.cn）免费的 <span class="font-mono text-slate-300">FunAudioLLM/SenseVoiceSmall</span>，国内直连约 0.5 秒出中文且不占电脑 CPU。
+              </p>
+            </div>
+          {/if}
 
           {#if draft.sttEngine === 'deepgram' || draft.sttEngine === 'azure_rest'}
             <div class="pt-2 border-t border-white/10 space-y-2">
@@ -1135,7 +1222,13 @@
             <textarea
               rows="3"
               bind:value={profileDraft.resumeSummary}
-              placeholder="粘贴你的汇报核心要点、关键数据、项目背景或个人履历（严格保存在本地）..."
+              placeholder="粘贴你的个人简历亮点、核心项目与技术栈（严格保存在本地）..."
+              class="w-full rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400/50 resize-none"
+            ></textarea>
+            <textarea
+              rows="3"
+              bind:value={profileDraft.jobDescription}
+              placeholder="粘贴目标岗位 JD / 面试职责与技能要求（可选，帮助 AI 精准贴合岗位重点）..."
               class="w-full rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400/50 resize-none"
             ></textarea>
             <button

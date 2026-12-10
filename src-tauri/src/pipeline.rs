@@ -225,6 +225,9 @@ impl PipelineRuntime {
                         .to_string(),
                 );
             }
+            SttEngineMode::CustomStt if secrets::load_api_key("custom_stt").is_none() => {
+                return Err("国内/自定义云端语音未配置密钥，请在「语音与识别」填写。".to_string());
+            }
             _ => {}
         }
 
@@ -262,6 +265,8 @@ impl PipelineRuntime {
                 let mut last_err_emit = std::time::Instant::now()
                     .checked_sub(std::time::Duration::from_secs(10))
                     .unwrap_or_else(std::time::Instant::now);
+                let mut last_level_emit = std::time::Instant::now();
+                let mut peak_rms: f32 = 0.0;
 
                 loop {
                     tokio::select! {
@@ -275,32 +280,46 @@ impl PipelineRuntime {
 
                             while buf.len() >= 512 {
                                 let frame: Vec<f32> = buf.drain(..512).collect();
+                                let sum_sq: f32 = frame.iter().map(|&s| s * s).sum();
+                                let frame_rms = (sum_sq / frame.len() as f32).sqrt();
+                                if frame_rms > peak_rms {
+                                    peak_rms = frame_rms;
+                                }
+                                if last_level_emit.elapsed() >= std::time::Duration::from_millis(100) {
+                                    let normalized = (peak_rms * 8.0).clamp(0.0, 1.0);
+                                    let _ = app.emit("hud:audio-level", normalized);
+                                    peak_rms = 0.0;
+                                    last_level_emit = std::time::Instant::now();
+                                }
                                 let prob = scorer.speech_probability(&frame);
                                 match detector.push_frame(chunk.source, &frame, prob) {
                                     TurnAction::None => {}
-                                    TurnAction::EmitPartial { source, samples } => {
+                                    TurnAction::EmitPartial { source, .. } => {
+                                        // Avoid blocking the audio loop with repeated mid-sentence Whisper runs.
                                         let turn_seq = NEXT_TRANSCRIPT_TURN.load(Ordering::Acquire);
-                                        match transcribe_turn(&whisper, &http, &settings, samples).await {
-                                            Ok(text) if !text.is_empty() => {
-                                                let _ = app.emit(
-                                                    "hud:transcript-line",
-                                                    TranscriptEventPayload {
-                                                        id: format!("live-{turn_seq}"),
-                                                        speaker: speaker_label(source),
-                                                        text,
-                                                        is_final: false,
-                                                        timestamp: now_ms(),
-                                                    },
-                                                );
-                                            }
-                                            Err(err) => {
-                                                warn!(error = %err, "partial transcription warning");
-                                            }
-                                            _ => {}
-                                        }
+                                        let _ = app.emit(
+                                            "hud:transcript-line",
+                                            TranscriptEventPayload {
+                                                id: format!("live-{turn_seq}"),
+                                                speaker: speaker_label(source),
+                                                text: "正在接收语音，停顿后立即转写...".to_string(),
+                                                is_final: false,
+                                                timestamp: now_ms(),
+                                            },
+                                        );
                                     }
                                     TurnAction::FinalizeTurn { source, samples } => {
                                         let turn_seq = NEXT_TRANSCRIPT_TURN.fetch_add(1, Ordering::AcqRel) + 1;
+                                        let _ = app.emit(
+                                            "hud:transcript-line",
+                                            TranscriptEventPayload {
+                                                id: format!("live-{turn_seq}"),
+                                                speaker: speaker_label(source),
+                                                text: "正在转写语音...".to_string(),
+                                                is_final: false,
+                                                timestamp: now_ms(),
+                                            },
+                                        );
                                         match transcribe_turn(&whisper, &http, &settings, samples).await {
                                             Ok(text) if !text.is_empty() => {
                                                 let _ = app.emit(
@@ -681,42 +700,23 @@ async fn transcribe_turn(
         SttEngineMode::GroqWhisper => {
             let key = secrets::load_api_key("groq")
                 .ok_or_else(|| "Missing Groq API key in Credential Manager".to_string())?;
-            cloud_stt::transcribe_cloud(
-                http,
-                SttEngineMode::GroqWhisper,
-                &key,
-                None,
-                &settings.whisper_language,
-                &samples,
-            )
-            .await
+            cloud_stt::transcribe_cloud(http, settings, &key, None, &samples).await
         }
         SttEngineMode::Deepgram => {
             let key = secrets::load_api_key("deepgram")
                 .ok_or_else(|| "Missing Deepgram API key in Credential Manager".to_string())?;
-            cloud_stt::transcribe_cloud(
-                http,
-                SttEngineMode::Deepgram,
-                &key,
-                None,
-                &settings.whisper_language,
-                &samples,
-            )
-            .await
+            cloud_stt::transcribe_cloud(http, settings, &key, None, &samples).await
         }
         SttEngineMode::AzureRest => {
             let key = secrets::load_api_key("azure_speech")
                 .ok_or_else(|| "Missing Azure Speech key in Credential Manager".to_string())?;
             let region = secrets::load_api_key("azure_region");
-            cloud_stt::transcribe_cloud(
-                http,
-                SttEngineMode::AzureRest,
-                &key,
-                region.as_deref(),
-                &settings.whisper_language,
-                &samples,
-            )
-            .await
+            cloud_stt::transcribe_cloud(http, settings, &key, region.as_deref(), &samples).await
+        }
+        SttEngineMode::CustomStt => {
+            let key = secrets::load_api_key("custom_stt")
+                .ok_or_else(|| "Missing Custom STT API key in Credential Manager".to_string())?;
+            cloud_stt::transcribe_cloud(http, settings, &key, None, &samples).await
         }
     }
 }

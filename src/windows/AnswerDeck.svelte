@@ -52,6 +52,7 @@
     onChangeIndex: (index: number) => void;
     onSubmitFollowUp: (prompt: string) => void;
     onSolveTranscript: (text: string) => void;
+    onToggleAutoAnswer?: () => void;
     onToggleMic?: () => void;
     onOpenSettings?: () => void;
     onOpenUrl?: (url: string) => void;
@@ -88,6 +89,7 @@
     onChangeIndex,
     onSubmitFollowUp,
     onSolveTranscript,
+    onToggleAutoAnswer,
     onToggleMic,
     onOpenSettings,
     onOpenUrl,
@@ -105,7 +107,9 @@
   let followUp = $state('');
   let copiedFeedback = $state(false);
   let sidebarCopied = $state(false);
-  let showCodeSidebar = $state(true);
+  let showCodeSidebar = $state(false);
+  let fontScale = $state<0 | 1 | 2>(1);
+  let userScrolledUp = $state(false);
   let selectedSnippetIndex = $state(0);
   let tapSnippetKey = $state<string | null>(null);
   let followUpInput = $state<HTMLInputElement | null>(null);
@@ -163,15 +167,16 @@
     allCodeSnippets[selectedSnippetIndex] ?? allCodeSnippets[allCodeSnippets.length - 1] ?? null
   );
 
-  // Auto-select latest snippet and ensure sidebar reveals when new code arrives (unless user pinned Tap mode).
+  const fontSizeClass = $derived(
+    fontScale === 0 ? 'text-[12px]' : fontScale === 2 ? 'text-[15px]' : 'text-[13.5px]'
+  );
+
+  // Auto-select latest snippet index without forcibly opening the Code Sidebar.
   $effect(() => {
     const count = allCodeSnippets.length;
     if (count > lastSnippetCount) {
       if (typerStatus.state !== 'tap') {
         selectedSnippetIndex = count - 1;
-      }
-      if (untrack(() => !showCodeSidebar)) {
-        showCodeSidebar = true;
       }
     } else if (selectedSnippetIndex >= count && count > 0) {
       selectedSnippetIndex = count - 1;
@@ -220,14 +225,28 @@
     followUp = followUp.trim() ? `${followUp.trim()} ${spoken}` : spoken;
   });
 
-  // Auto-scroll conversation thread as answers arrive or stream.
+  // Smart auto-scroll: follow stream only when user has not scrolled up to read earlier text.
   $effect(() => {
     void entries.length;
     void latestEntry?.content.length;
-    if (scrollContainer) {
+    if (scrollContainer && !untrack(() => userScrolledUp)) {
       scrollContainer.scrollTop = scrollContainer.scrollHeight;
     }
   });
+
+  function handleAnswerScroll() {
+    if (!scrollContainer) return;
+    const distanceFromBottom =
+      scrollContainer.scrollHeight - scrollContainer.scrollTop - scrollContainer.clientHeight;
+    userScrolledUp = distanceFromBottom > 48;
+  }
+
+  function scrollToBottom() {
+    userScrolledUp = false;
+    if (scrollContainer) {
+      scrollContainer.scrollTop = scrollContainer.scrollHeight;
+    }
+  }
 
   function handleBodyClick(event: MouseEvent) {
     const target = event.target as HTMLElement | null;
@@ -376,6 +395,31 @@
       </div>
 
       <div class="flex items-center gap-1 shrink-0">
+        <div class="inline-flex items-center rounded-md border border-white/10 bg-black/25 overflow-hidden">
+          <button
+            type="button"
+            disabled={fontScale === 0}
+            onclick={() => {
+              if (fontScale > 0) fontScale = (fontScale - 1) as 0 | 1 | 2;
+            }}
+            class="px-1.5 py-0.5 text-[10px] font-mono text-slate-300 hover:bg-white/10 disabled:opacity-30 cursor-pointer"
+            title="缩小回答字号"
+          >
+            A-
+          </button>
+          <button
+            type="button"
+            disabled={fontScale === 2}
+            onclick={() => {
+              if (fontScale < 2) fontScale = (fontScale + 1) as 0 | 1 | 2;
+            }}
+            class="px-1.5 py-0.5 text-[10px] font-mono text-slate-300 hover:bg-white/10 disabled:opacity-30 border-l border-white/10 cursor-pointer"
+            title="放大回答字号"
+          >
+            A+
+          </button>
+        </div>
+
         {#if allCodeSnippets.length > 0}
           <button
             type="button"
@@ -564,43 +608,58 @@
 
     <!-- Live Voice Captions Ticker -->
     {#if listening || liveTranscript}
-      <div class="px-3 py-1.5 border-b border-white/10 bg-cyan-950/30 text-[11px] flex items-center justify-between gap-2 shrink-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="font-mono uppercase text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 shrink-0 {listening ? 'led-pulse' : ''}">
+      <div class="px-3 py-1.5 border-b border-white/10 bg-cyan-950/30 text-[11px] flex items-start justify-between gap-2 shrink-0">
+        <div class="flex items-start gap-2 min-w-0 flex-1">
+          <span class="font-mono uppercase text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 shrink-0 mt-0.5 {listening ? 'led-pulse' : ''}">
             {liveTranscript
               ? liveTranscript.speaker === 'you'
                 ? '我'
                 : '对方'
               : `语音 · ${settings.audioSourceMode === 'dual' ? '双路' : settings.audioSourceMode === 'loopback' ? '系统' : '麦克风'}`}
           </span>
-          <span class="truncate text-slate-200">
+          <span class="line-clamp-3 leading-snug text-slate-200 break-words">
             {liveTranscript ? liveTranscript.text : '正在监听语音... 请说话或播放会议声音'}
           </span>
         </div>
-        {#if liveTranscript?.isFinal && liveTranscript.text.trim()}
-          <button
-            type="button"
-            aria-disabled={Boolean(aiBlockedReason)}
-            onclick={() => onSolveTranscript(liveTranscript.text)}
-            class="shrink-0 rounded px-2 py-0.5 text-[10px] font-medium {aiBlockedReason
-              ? 'bg-rose-500/20 text-rose-200 opacity-65 cursor-not-allowed'
-              : 'bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 cursor-pointer'}"
-            title={aiBlockedReason ?? '将识别到的提问发送给 AI 解答'}
-          >
-            AI 回答
-          </button>
-        {/if}
+        <div class="flex items-center gap-1 shrink-0 mt-0.5">
+          {#if onToggleAutoAnswer}
+            <button
+              type="button"
+              onclick={onToggleAutoAnswer}
+              class="rounded px-1.5 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer {(settings.autoVoiceAnswer ?? true)
+                ? 'bg-emerald-500/20 border-emerald-400/35 text-emerald-200 hover:bg-emerald-500/30'
+                : 'bg-white/5 border-white/10 text-slate-400 hover:text-slate-200'}"
+              title="开启后，对方说完有效提问将自动发送给 AI 解答"
+            >
+              自动解答：{(settings.autoVoiceAnswer ?? true) ? '开' : '关'}
+            </button>
+          {/if}
+          {#if liveTranscript?.isFinal && liveTranscript.text.trim()}
+            <button
+              type="button"
+              aria-disabled={Boolean(aiBlockedReason)}
+              onclick={() => onSolveTranscript(liveTranscript.text)}
+              class="shrink-0 rounded px-2 py-0.5 text-[10px] font-medium {aiBlockedReason
+                ? 'bg-rose-500/20 text-rose-200 opacity-65 cursor-not-allowed'
+                : 'bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 cursor-pointer'}"
+              title={aiBlockedReason ?? '立即将识别到的提问发送给 AI 解答'}
+            >
+              AI 回答
+            </button>
+          {/if}
+        </div>
       </div>
     {/if}
 
     <!-- Split Workspace: Main Session Thread (Left) + Extracted Code Snippets Sidebar (Right) -->
-    <div class="flex-1 min-h-0 flex overflow-hidden">
+    <div class="relative flex-1 min-h-0 flex overflow-hidden">
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         bind:this={scrollContainer}
+        onscroll={handleAnswerScroll}
         onclick={handleBodyClick}
-        class="flex-1 min-w-0 overflow-y-auto hud-scroll px-4 py-3 text-[13px] leading-relaxed select-text space-y-4"
+        class="flex-1 min-w-0 overflow-y-auto hud-scroll px-4 py-3 {fontSizeClass} leading-relaxed select-text space-y-4"
       >
         {#if renderedEntries.length === 0}
           <div class="h-full flex flex-col items-center justify-center text-center gap-2 text-slate-400">
@@ -678,6 +737,16 @@
           {/each}
         {/if}
       </div>
+
+      {#if userScrolledUp && entries.length > 0}
+        <button
+          type="button"
+          onclick={scrollToBottom}
+          class="absolute bottom-3 right-4 z-20 rounded-full border border-emerald-400/40 bg-[#0d1118]/95 hover:bg-emerald-500/25 px-2.5 py-1 text-[10px] font-medium text-emerald-200 shadow-lg cursor-pointer"
+        >
+          ↓ 回到底部
+        </button>
+      {/if}
 
       {#if showCodeSidebar && allCodeSnippets.length > 0 && activeSnippet}
         <aside class="w-[265px] shrink-0 border-l border-white/10 bg-black/30 flex flex-col min-h-0">

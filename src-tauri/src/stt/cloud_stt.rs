@@ -1,4 +1,4 @@
-use crate::config::settings::SttEngineMode;
+use crate::config::settings::{AppSettings, SttEngineMode};
 use reqwest::multipart;
 use serde::Deserialize;
 
@@ -64,18 +64,18 @@ struct AzureSttResponse {
 /// Optional cloud STT fallback when local Whisper is disabled or bypassed.
 pub async fn transcribe_cloud(
     client: &reqwest::Client,
-    engine: SttEngineMode,
+    settings: &AppSettings,
     api_key: &str,
     azure_region: Option<&str>,
-    language: &str,
     samples_16khz: &[f32],
 ) -> Result<String, String> {
     if samples_16khz.is_empty() {
         return Ok(String::new());
     }
     let wav = encode_pcm16_wav(samples_16khz, 16_000);
+    let language = settings.whisper_language.as_str();
 
-    match engine {
+    match settings.stt_engine {
         SttEngineMode::GroqWhisper => {
             let file_part = multipart::Part::bytes(wav)
                 .file_name("turn.wav")
@@ -158,6 +158,42 @@ pub async fn transcribe_cloud(
             }
             let body: AzureSttResponse = res.json().await.map_err(|e| e.to_string())?;
             Ok(body.display_text.unwrap_or_default().trim().to_string())
+        }
+        SttEngineMode::CustomStt => {
+            let url = settings
+                .stt_base_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("https://api.siliconflow.cn/v1/audio/transcriptions");
+            let model = settings
+                .stt_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("FunAudioLLM/SenseVoiceSmall");
+            let file_part = multipart::Part::bytes(wav)
+                .file_name("turn.wav")
+                .mime_str("audio/wav")
+                .map_err(|e| e.to_string())?;
+            let mut form = multipart::Form::new()
+                .text("model", model.to_string())
+                .part("file", file_part);
+            if !language.is_empty() && language != "auto" {
+                form = form.text("language", language.to_string());
+            }
+            let res = client
+                .post(url)
+                .bearer_auth(api_key)
+                .multipart(form)
+                .send()
+                .await
+                .map_err(|e| format!("Custom STT request error: {e}"))?;
+            if !res.status().is_success() {
+                return Err(format!("Custom STT HTTP {}", res.status()));
+            }
+            let body: OpenAiSttResponse = res.json().await.map_err(|e| e.to_string())?;
+            Ok(body.text.unwrap_or_default().trim().to_string())
         }
         SttEngineMode::LocalWhisper => Err("local whisper selected".to_string()),
     }

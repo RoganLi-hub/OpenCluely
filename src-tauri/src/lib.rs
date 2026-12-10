@@ -94,6 +94,7 @@ fn key_presence_map() -> HashMap<String, bool> {
         "deepgram",
         "azure_speech",
         "azure_region",
+        "custom_stt",
     ] {
         map.insert(
             provider.to_string(),

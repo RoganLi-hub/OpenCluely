@@ -433,9 +433,8 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     expect(target.textContent).toContain('Use two pointers.');
     expect(target.textContent).toContain('框选');
     expect(target.textContent).toContain('正在分析上下文并生成回答...');
-    expect(target.textContent).toContain('代码侧栏');
-    expect(target.textContent).toContain('def two_sum');
-    expect(target.querySelector('.prose-hud')?.textContent).not.toContain('def two_sum');
+    expect(target.querySelector('aside')).toBeNull();
+    expect(target.querySelector('.prose-hud')?.textContent).toContain('def two_sum');
     expect(target.textContent).toContain('2/2 · Chat 2');
     expect(target.textContent).toContain('@TechyCSR');
     expect(target.textContent).toContain('@OpenCluely');
@@ -447,6 +446,15 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     const micBtn = target.querySelector('button[title*="语音输入"]') as HTMLButtonElement;
     micBtn.click();
     expect(onToggleMic).toHaveBeenCalledTimes(1);
+
+    const toggleCodeBtn = Array.from(target.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('代码 (1)')
+    ) as HTMLButtonElement;
+    toggleCodeBtn.click();
+    flushSync();
+    expect(target.querySelector('aside')).not.toBeNull();
+    expect(target.textContent).toContain('代码侧栏');
+    expect(target.querySelector('.prose-hud')?.textContent).not.toContain('def two_sum');
 
     const sidebarCopyBtn = Array.from(target.querySelectorAll('aside button')).find((b) =>
       b.textContent?.trim() === '复制'
@@ -460,17 +468,10 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     sidebarTypeBtn.click();
     expect(onAutoTypeText).toHaveBeenCalledWith('def two_sum(nums, target):\n    return [0, 1]');
 
-    const toggleCodeBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('代码 (1)')
-    ) as HTMLButtonElement;
     toggleCodeBtn.click();
     flushSync();
     expect(target.querySelector('aside')).toBeNull();
     expect(target.querySelector('.prose-hud')?.textContent).toContain('def two_sum');
-    toggleCodeBtn.click();
-    flushSync();
-    expect(target.querySelector('aside')).not.toBeNull();
-    expect(target.querySelector('.prose-hud')?.textContent).not.toContain('def two_sum');
 
     const newChatBtn = Array.from(target.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('新建对话')
@@ -970,6 +971,12 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     });
     flushSync();
 
+    const openSidebarBtn1 = Array.from(target.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('代码 (1)')
+    ) as HTMLButtonElement;
+    openSidebarBtn1.click();
+    flushSync();
+
     const tapCheckbox = target.querySelector(
       'label[title*="按键逐字输入"] input[type="checkbox"]'
     ) as HTMLInputElement;
@@ -1005,6 +1012,11 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     expect(target.textContent).toContain('逐字 3/20');
+    const openSidebarBtn2 = Array.from(target.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('代码 (1)')
+    ) as HTMLButtonElement;
+    openSidebarBtn2.click();
+    flushSync();
     const activeCheckbox = target.querySelector(
       'label[title*="按键逐字输入"] input[type="checkbox"]'
     ) as HTMLInputElement;

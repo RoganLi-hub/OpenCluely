@@ -11,7 +11,12 @@ export type LlmProviderId =
   | 'ollama'
   | 'custom';
 
-export type SttEngineMode = 'local_whisper' | 'groq_whisper' | 'deepgram' | 'azure_rest';
+export type SttEngineMode =
+  | 'local_whisper'
+  | 'groq_whisper'
+  | 'deepgram'
+  | 'azure_rest'
+  | 'custom_stt';
 
 export type WhisperModelId = 'base.en.q5_1' | 'small.q5_0' | 'large-v3-turbo-q5_0';
 
@@ -205,6 +210,9 @@ export interface AppSettings {
   sttEngine: SttEngineMode;
   whisperModel: WhisperModelId;
   whisperLanguage: string;
+  sttBaseUrl?: string;
+  sttModel?: string;
+  autoVoiceAnswer?: boolean;
   vadSilenceMs: number;
   ocrPreferTextFastPath: boolean;
   liveWatchEnabled: boolean;

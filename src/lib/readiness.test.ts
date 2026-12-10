@@ -45,6 +45,10 @@ describe('feature readiness checks', () => {
     expect(checkVoiceReadiness(s, {}, []).ready).toBe(false);
     expect(checkVoiceReadiness(s, { azure_speech: true }, []).ready).toBe(false);
     expect(checkVoiceReadiness(s, { azure_speech: true, azure_region: true }, []).ready).toBe(true);
+
+    s.sttEngine = 'custom_stt';
+    expect(checkVoiceReadiness(s, {}, []).ready).toBe(false);
+    expect(checkVoiceReadiness(s, { custom_stt: true }, []).ready).toBe(true);
   });
 
   it('requires API key for default Gemini unless Ollama or custom route is configured', () => {

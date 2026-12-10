@@ -237,6 +237,12 @@ impl WhisperEngine {
             }));
         }
 
+        if matches!(normalized_lang.as_str(), "" | "auto" | "zh" | "chinese" | "zh-cn") {
+            params.set_initial_prompt(
+                "以下是简体中文技术交流，常见词汇：软件测试、测试用例、接口测试、性能测试、幂等性、Python、Java、Pytest、Selenium、JMeter、Postman、MySQL、Linux、Redis、HTTP。",
+            );
+        }
+
         state
             .full(params, samples_16khz)
             .map_err(|e| format!("whisper transcription failed: {e}"))?;

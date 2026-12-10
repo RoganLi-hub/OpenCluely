@@ -25,6 +25,7 @@
     settings: AppSettings;
     stealth: StealthStatus;
     listening: boolean;
+    audioLevel?: number;
     answerOpen: boolean;
     voiceBlockedReason?: string | null;
     aiBlockedReason?: string | null;
@@ -51,6 +52,7 @@
     settings,
     stealth,
     listening,
+    audioLevel = 0,
     answerOpen,
     voiceBlockedReason = null,
     aiBlockedReason = null,
@@ -238,6 +240,20 @@
         {#if listening}
           <Mic class="w-3.5 h-3.5 text-cyan-300 led-pulse" />
           <span class="text-[10px] font-mono">监听中</span>
+          <span class="inline-flex items-end gap-[1.5px] h-3" aria-hidden="true">
+            <span
+              class="w-[2px] rounded-full bg-cyan-300 transition-all duration-75"
+              style={`height:${Math.max(25, Math.min(100, Math.round(audioLevel * 100)))}%`}
+            ></span>
+            <span
+              class="w-[2px] rounded-full bg-emerald-300 transition-all duration-75"
+              style={`height:${Math.max(20, Math.min(100, Math.round(audioLevel * 135)))}%`}
+            ></span>
+            <span
+              class="w-[2px] rounded-full bg-cyan-300 transition-all duration-75"
+              style={`height:${Math.max(25, Math.min(100, Math.round(audioLevel * 85)))}%`}
+            ></span>
+          </span>
         {:else if voiceBlockedReason}
           <MicOff class="w-3.5 h-3.5 text-rose-300" />
           <span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span>
@@ -308,12 +324,13 @@
           collapseAllMenus();
           onToggleAnswer();
         }}
-        class="rounded-lg p-1.5 transition-colors cursor-pointer {answerOpen
+        class="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-medium transition-colors cursor-pointer {answerOpen
           ? 'bg-white/15 text-white'
           : 'text-slate-300 hover:bg-white/10 hover:text-white'}"
         title="打开 / 收起回答与对话面板 (Ctrl+Shift+C)"
       >
         <MessageSquare class="w-3.5 h-3.5" />
+        <span>面板</span>
       </button>
 
       {#if hasUpdateNotice}

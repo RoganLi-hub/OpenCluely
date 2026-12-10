@@ -83,6 +83,9 @@
   let panicWipeTick = $state(0);
   let githubStats = $state<GitHubRepoStats | null>(null);
   let liveTranscript = $state<TranscriptLine | null>(null);
+  let audioLevel = $state(0);
+  let lastAutoSolvedId = '';
+  let pendingInterviewerParts: { text: string; ts: number }[] = [];
   let fileDragActive = $state(false);
   let dropFeedback = $state<string | null>(null);
   let collapsePopoversTick = $state(0);
@@ -117,6 +120,7 @@
       Boolean(apiKeysConfigured.deepgram),
       Boolean(apiKeysConfigured.azure_speech),
       Boolean(apiKeysConfigured.azure_region),
+      Boolean(apiKeysConfigured.custom_stt),
     ].join('|');
     if (sig !== lastVoiceConfigSig) {
       lastVoiceConfigSig = sig;
@@ -343,9 +347,17 @@
       }),
       hud.onListeningChanged((nextListening) => {
         listening = nextListening;
+        if (!nextListening) {
+          audioLevel = 0;
+          pendingInterviewerParts = [];
+        }
+      }),
+      hud.onAudioLevel((level) => {
+        audioLevel = Number.isFinite(level) ? level : 0;
       }),
       hud.onAudioError((msg) => {
         listening = false;
+        audioLevel = 0;
         voiceRuntimeError = msg;
         showDropFeedback(msg);
       }),
@@ -400,6 +412,47 @@
       }),
       hud.onTranscriptLine((line) => {
         liveTranscript = line;
+        if (
+          surface === 'pill' &&
+          line.isFinal &&
+          line.speaker === 'interviewer' &&
+          (settings.autoVoiceAnswer ?? true) &&
+          aiReadiness.ready &&
+          line.id !== lastAutoSolvedId
+        ) {
+          lastAutoSolvedId = line.id;
+          const cleaned = line.text.trim();
+          const now = Date.now();
+          pendingInterviewerParts = pendingInterviewerParts.filter((p) => now - p.ts <= 8000);
+          const stripped = cleaned.replace(/[\s，。！？、,.!?;；:："'“”‘’()（）\-—~～]/g, '');
+          const fillerSet = new Set([
+            '你好',
+            '您好',
+            '喂',
+            '喂喂',
+            '嗯',
+            '嗯嗯',
+            '好的',
+            '好',
+            '谢谢',
+            '听得见吗',
+            '听得到吗',
+            '能听到吗',
+            '能听见吗',
+            '明白',
+            '没问题',
+          ]);
+          const isTrivial = stripped.length < 5 || fillerSet.has(stripped);
+          if (isTrivial) {
+            if (stripped.length >= 2) {
+              pendingInterviewerParts.push({ text: cleaned, ts: now });
+            }
+          } else {
+            const combined = [...pendingInterviewerParts.map((p) => p.text), cleaned].join(' ');
+            pendingInterviewerParts = [];
+            void handleAskAiPrompt(combined, 'voice');
+          }
+        }
       }),
       hud.onShortcutSnap(() => {
         if (surface === 'pill') {
@@ -414,6 +467,8 @@
       hud.onPanicWipe(() => {
         liveTranscript = null;
         listening = false;
+        audioLevel = 0;
+        pendingInterviewerParts = [];
         answerOpen = false;
         activeIndex = 0;
         dropFeedback = null;
@@ -577,6 +632,7 @@
     {settings}
     {stealth}
     {listening}
+    {audioLevel}
     {answerOpen}
     {voiceBlockedReason}
     {aiBlockedReason}
@@ -627,6 +683,8 @@
     onChangeIndex={(idx) => (activeIndex = idx)}
     onSubmitFollowUp={(prompt) => void handleAskAiPrompt(prompt, 'chat')}
     onSolveTranscript={(text) => void handleAskAiPrompt(text, 'voice')}
+    onToggleAutoAnswer={() =>
+      void saveSettings({ ...settings, autoVoiceAnswer: !(settings.autoVoiceAnswer ?? true) })}
     onToggleMic={() => void toggleMicListening()}
     onOpenSettings={() => void hud.toggleSettings(true)}
     onOpenUrl={(url) => void hud.openExternalUrl(url)}
