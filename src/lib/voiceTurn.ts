@@ -174,12 +174,34 @@ const TECH_PROBE_CUES = [
   '内存',
   '锁',
   '优化',
+  '缺陷',
+  '禅道',
+  '黑盒',
+  '白盒',
+  '实习',
+  '项目',
+  '简历',
+  '海尔',
+  'modbus',
+  '莫德巴斯',
+  'jetlinks',
+  'wireshark',
+  'jmeter',
+  'postman',
   'python',
   'java',
   'pytest',
+  'junit',
+  'mysql',
+  'linux',
   'sql',
   'http',
+  'tcp',
+  'bug',
 ];
+
+const DECLARATIVE_ACK_REGEX =
+  /^(?:嗯|哦|好(?:的)?|行|对(?:的)?|没错|了解(?:了)?|明白(?:了)?|清楚(?:了)?|收到|可以(?:的)?)(?:我看到|我看|我知道|挺好的|不错|没问题|那我们先这样|那这个先这样)/;
 
 const COMPANY_INTRO_MARKERS = [
   '我们团队',
@@ -292,6 +314,7 @@ const QUESTION_TRIGGERS = [
   // Software testing high-frequency examination terms
   '测试用例',
   '设计用例',
+  '用例要素',
   '等价类',
   '边界值',
   '判定表',
@@ -310,6 +333,7 @@ const QUESTION_TRIGGERS = [
   '测试左移',
   'qps',
   'tps',
+  'p90',
   // Short follow-ups, self-intro & closing probes
   '还有吗',
   '还有别的',
@@ -317,30 +341,48 @@ const QUESTION_TRIGGERS = [
   '然后呢',
   '能优化吗',
   '自我介绍',
+  '个人介绍',
   '介绍下自己',
   '介绍一下自己',
   '先介绍',
   '背景介绍',
+  '做一个',
+  '做个',
   '为什么离职',
   '职业规划',
   '反问',
   '还有什么问题想问',
   '有什么想问我',
-  // Chinese interview imperative examination verbs
+  '了解多少',
+  // Chinese interview imperative examination verbs & inquiry phrases
   '讲一下',
+  '讲一讲',
+  '讲下',
   '讲讲',
   '说一下',
+  '说一说',
+  '说下',
   '说说',
   '介绍一下',
+  '介绍下',
+  '聊一下',
+  '聊一聊',
+  '聊下',
   '聊聊',
   '谈谈',
   '谈一下',
+  '谈一谈',
+  '谈下',
   '解释一下',
   '描述一下',
   '说明一下',
   '阐述一下',
+  '简述',
+  '概述',
+  '总结一下',
   '展开讲',
   '展开说',
+  '展开',
   '具体说说',
   '具体讲讲',
   '具体怎么做',
@@ -350,6 +392,14 @@ const QUESTION_TRIGGERS = [
   '举个例子',
   '举例说明',
   '举例',
+  '请你',
+  '请问',
+  '请说',
+  '请讲',
+  '给我讲',
+  '给我说',
+  '怎么看',
+  '什么叫',
   '写一下',
   '手写',
   '手撕',
@@ -373,6 +423,16 @@ const QUESTION_TRIGGERS = [
   '分析一下',
   '排查思路',
   '解决思路',
+  '的认识',
+  '的理解',
+  '的看法',
+  '的了解',
+  '的要素',
+  '的作用',
+  '的流程',
+  '的步骤',
+  '的思路',
+  '的方案',
   '你的理解',
   '怎么理解',
   '如何理解',
@@ -676,6 +736,10 @@ export function classifyInterviewerTurn(text: string): TurnIntent {
     return 'ignore_noise';
   }
 
+  if (isPureLeadInWithoutTopic(trimmed)) {
+    return 'context_lead_in';
+  }
+
   if (looksIncompleteSentence(trimmed)) {
     return 'context_lead_in';
   }
@@ -688,7 +752,16 @@ export function classifyInterviewerTurn(text: string): TurnIntent {
     return 'context_lead_in';
   }
 
-  // Short declarative confirmations without question intent ("好的我看到你用了Python") -> ignore!
+  // Short declarative confirmations ("好的我看到你用了Python") stay ignored,
+  // while direct substantive technical/testing topic prompts auto-trigger cleanly.
+  if (DECLARATIVE_ACK_REGEX.test(stripped)) {
+    return 'ignore_noise';
+  }
+  const lower = stripped.toLowerCase();
+  if (stripped.length >= 5 && TECH_PROBE_CUES.some((cue) => lower.includes(cue))) {
+    return 'actionable_question';
+  }
+
   return 'ignore_noise';
 }
 

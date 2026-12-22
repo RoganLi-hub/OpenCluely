@@ -797,6 +797,10 @@ fn toggle_settings_surface(
     // Only close on toggle when Settings is genuinely open, OS-visible, and focused.
     let currently_active = tracked_open && actually_visible && is_focused;
     let next_open = open.unwrap_or(!currently_active);
+    if !next_open {
+        state.mock_active.store(false, Ordering::Release);
+        let _ = app.emit("hud:mock-active", false);
+    }
     let stealth = state
         .settings
         .lock()
@@ -2287,6 +2291,10 @@ pub fn run() {
                     api.prevent_close();
                     let app = window.app_handle();
                     let state = app.state::<AppState>();
+                    if label == "settings" {
+                        state.mock_active.store(false, Ordering::Release);
+                        let _ = app.emit("hud:mock-active", false);
+                    }
                     let stealth = state
                         .settings
                         .lock()

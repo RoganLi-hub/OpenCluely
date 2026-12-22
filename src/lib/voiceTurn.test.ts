@@ -22,6 +22,7 @@ describe('voiceTurn 3-tier interviewer speech classifier & buffering', () => {
 
     expect(classifyInterviewerTurn('我们团队目前主要做电商中台业务')).toBe('ignore_noise');
     expect(classifyInterviewerTurn('好的我看到你用过Python和Java')).toBe('ignore_noise');
+    expect(classifyInterviewerTurn('好的我看到你做过软件测试')).toBe('ignore_noise');
   });
 
   it('keeps real software testing interview questions as actionable_question', () => {
@@ -31,12 +32,25 @@ describe('voiceTurn 3-tier interviewer speech classifier & buffering', () => {
     expect(classifyInterviewerTurn('给你一个微信发红包功能你怎么测')).toBe('actionable_question');
     expect(classifyInterviewerTurn('如果线上出现了漏测故障你怎么复盘')).toBe('actionable_question');
     expect(classifyInterviewerTurn('浏览器共享屏幕的权限怎么测试')).toBe('actionable_question');
+    expect(classifyInterviewerTurn('先做一个简单的个人介绍。')).toBe('actionable_question');
+    expect(classifyInterviewerTurn('好的，接下来谈一谈对软件测试的认识和理解。')).toBe(
+      'actionable_question'
+    );
+    expect(classifyInterviewerTurn('你为什么投递咱们海尔的软件测试岗位？')).toBe(
+      'actionable_question'
+    );
+    expect(classifyInterviewerTurn('聊一下你暑期实习做的 Modbus TCP 项目。')).toBe(
+      'actionable_question'
+    );
+    expect(classifyInterviewerTurn('黑盒测试和白盒测试。')).toBe('actionable_question');
   });
 
   it('classifies resume lead-ins and unfinished connectors as context_lead_in', () => {
     expect(classifyInterviewerTurn('我想问一下')).toBe('context_lead_in');
+    expect(classifyInterviewerTurn('请问')).toBe('context_lead_in');
     expect(classifyInterviewerTurn('刚才你说用过 pytest，然后')).toBe('context_lead_in');
     expect(classifyInterviewerTurn('我看你简历里写了接口自动化测试')).toBe('context_lead_in');
+    expect(classifyInterviewerTurn('我看你简历里写过软件测试和黑盒测试')).toBe('context_lead_in');
     expect(classifyInterviewerTurn('你在简历里写了自动化测试，')).toBe('context_lead_in');
     expect(looksIncompleteSentence('If we have high traffic and')).toBe(true);
   });

@@ -670,11 +670,11 @@
           }
 
           if (intent === 'context_lead_in') {
+            if (autoFlushTimer) {
+              clearTimeout(autoFlushTimer);
+              autoFlushTimer = null;
+            }
             if (autoQuestionBuf) {
-              if (autoFlushTimer) {
-                clearTimeout(autoFlushTimer);
-                autoFlushTimer = null;
-              }
               autoQuestionBuf = mergeSpeechFragments(autoQuestionBuf, cleaned);
               autoQuestionParts += 1;
               const waitMs = autoQuestionParts >= 3 ? 250 : 750;
@@ -690,6 +690,17 @@
                 ? mergeSpeechFragments(pendingContext, cleaned)
                 : cleaned;
               pendingContextTs = now;
+              // If the lead-in already carries a real topic ("我看你简历里写了 Modbus TCP 模块。"),
+              // give the interviewer 2.2s to add a second clause, then auto-answer instead of stalling.
+              if (!isPureLeadInWithoutTopic(pendingContext) && pendingContext.length >= 8) {
+                autoFlushTimer = setTimeout(() => {
+                  const flushed = pendingContext;
+                  clearVoiceTurnBuffers(false);
+                  if (flushed && !isPureLeadInWithoutTopic(flushed)) {
+                    void submitAutoVoiceQuestion(flushed);
+                  }
+                }, 2200);
+              }
             }
             return;
           }
@@ -1068,6 +1079,7 @@
     }}
     onTestKbSearch={(query: string) => hud.searchKbPreview(query, 5)}
     onMockTabChange={(active: boolean) => {
+      if (!bootLoaded) return;
       const wasMock = mockActive;
       void hud.setMockModeActive(active);
       if (!active && wasMock && listening) {

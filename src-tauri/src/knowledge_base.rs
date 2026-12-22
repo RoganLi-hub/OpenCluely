@@ -250,6 +250,17 @@ pub fn normalize_asr_terms(text: &str) -> String {
         ("b加树", "b+树"),
         ("b+ 树", "b+树"),
         ("红黑树", "红黑树"),
+        ("a合测试", "黑盒测试"),
+        ("黑客色", "黑盒测试"),
+        ("黑盒色", "黑盒测试"),
+        ("白合测试", "白盒测试"),
+        ("莫德巴斯", "modbus"),
+        ("魔德巴斯", "modbus"),
+        ("猫德巴斯", "modbus"),
+        ("杰特林克斯", "jetlinks"),
+        ("怀尔沙克", "wireshark"),
+        ("投弟", "投递"),
+        ("海耳", "海尔"),
     ];
     for (from, to) in ALIASES {
         if s.contains(from) {
