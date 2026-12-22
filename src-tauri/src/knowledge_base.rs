@@ -328,13 +328,14 @@ impl KnowledgeBase {
             let raw = match fs::read_to_string(&path) {
                 Ok(content) => content,
                 Err(_) => {
-                    let mut kb = Self::default();
-                    kb.file_unreadable = true;
-                    kb.warning = Some(
-                        "knowledge_base.json 无法读取，当前临时使用内置软件测试预设且暂停写入。"
-                            .to_string(),
-                    );
-                    return kb;
+                    return Self {
+                        file_unreadable: true,
+                        warning: Some(
+                            "knowledge_base.json 无法读取，当前临时使用内置软件测试预设且暂停写入。"
+                                .to_string(),
+                        ),
+                        ..Self::default()
+                    };
                 }
             };
 
@@ -363,12 +364,13 @@ impl KnowledgeBase {
                 let bak = path.with_extension("json.broken.bak");
                 let _ = fs::copy(&path, bak);
             }
-            let mut kb = Self::default();
-            kb.warning = Some(
-                "knowledge_base.json 格式有误（已备份为 .broken.bak），当前临时加载软件测试默认预设。"
-                    .to_string(),
-            );
-            return kb;
+            return Self {
+                warning: Some(
+                    "knowledge_base.json 格式有误（已备份为 .broken.bak），当前临时加载软件测试默认预设。"
+                        .to_string(),
+                ),
+                ..Self::default()
+            };
         }
 
         let kb = Self::default();
