@@ -39,6 +39,71 @@ export interface KbSearchHit {
   detail: string;
   score: number;
   keywordHits: number;
+  source?: 'core' | 'bank' | 'practice';
+}
+
+export interface MockRubricItem {
+  must: boolean;
+  text: string;
+}
+
+export interface MockFollowUpHint {
+  q: string;
+  hint: string;
+}
+
+export interface MockBankQuestion {
+  id: string;
+  group: string;
+  question: string;
+  probe: string;
+  keywords: string;
+  rubric: MockRubricItem[];
+  avoid: string[];
+  steps: string[];
+  answer: string;
+  followUps: MockFollowUpHint[];
+}
+
+export interface MockBank {
+  version?: number;
+  name: string;
+  jobDescription: string;
+  questions: MockBankQuestion[];
+}
+
+export interface MockPracticeEntry {
+  id: string;
+  timestampMs: number;
+  category: string;
+  question: string;
+  userAnswer: string;
+  betterAnswer: string;
+  takeaway: string;
+  score?: number | null;
+  mustHit: number;
+  mustTotal: number;
+}
+
+export interface MockScore {
+  total: number;
+  items: string[];
+  majorError: boolean;
+  mustHit: number;
+  mustTotal: number;
+  recommendedNext: 'retry' | 'follow_up' | 'next_question' | string;
+}
+
+export interface MockSnapshot {
+  bank: MockBank;
+  practiceHistory: MockPracticeEntry[];
+}
+
+export interface MockGradeResult {
+  rawMarkdown: string;
+  score?: MockScore | null;
+  betterAnswer: string;
+  takeaway: string;
 }
 
 export interface KbSnapshot {

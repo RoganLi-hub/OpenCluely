@@ -34,6 +34,8 @@
     KbSearchHit,
     KbSnapshot,
     LogEntry,
+    MockPracticeEntry,
+    MockSnapshot,
     ModelDownloadProgress,
     StealthStatus,
     StreamDelta,
@@ -105,6 +107,12 @@
   let webcamSnapped = $state(false);
   let scrollCommand = $state<{ dir: 'up' | 'down'; tick: number } | null>(null);
   let kbSnapshot = $state<KbSnapshot>({ cards: [], warning: null });
+  let mockSnapshot = $state<MockSnapshot>({
+    bank: { name: '软件测试 / 测试开发高频真题库', jobDescription: '', questions: [] },
+    practiceHistory: [],
+  });
+  let mockActive = $state(false);
+  let mockStreamDelta = $state<StreamDelta | null>(null);
   let audioLevel = $state(0);
   let lastAutoSolvedId = '';
   let pendingContext = '';
@@ -125,7 +133,7 @@
     totalChars: 0,
   });
   let updateState = $state<AppUpdateState | null>(null);
-  let requestedSettingsTab = $state<{ tab: 'about'; tick: number } | null>(null);
+  let requestedSettingsTab = $state<{ tab: 'about' | 'mock' | 'kb'; tick: number } | null>(null);
   let dropFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
   let bootLoaded = $state(false);
   let voiceRuntimeError = $state<string | null>(null);
@@ -172,8 +180,17 @@
     }
     if (surface === 'settings' && e.key === 'Escape' && !(e.target instanceof HTMLSelectElement)) {
       e.preventDefault();
-      void hud.toggleSettings(false);
+      closeSettingsCleanly();
     }
+  }
+
+  function closeSettingsCleanly() {
+    const wasMock = mockActive;
+    void hud.setMockModeActive(false);
+    if (wasMock && listening) {
+      void hud.stopListening();
+    }
+    void hud.toggleSettings(false);
   }
 
   function showDropFeedback(message: string) {
@@ -596,8 +613,8 @@
         updateState = nextUpdate;
       }),
       hud.onSettingsTab((tab) => {
-        if (tab === 'about') {
-          requestedSettingsTab = { tab: 'about', tick: (requestedSettingsTab?.tick ?? 0) + 1 };
+        if (tab === 'about' || tab === 'mock' || tab === 'kb') {
+          requestedSettingsTab = { tab, tick: (requestedSettingsTab?.tick ?? 0) + 1 };
         }
       }),
       hud.onAnswerInit((init) => {
@@ -630,6 +647,7 @@
         }
         if (
           surface === 'pill' &&
+          !mockActive &&
           line.isFinal &&
           line.speaker === 'interviewer' &&
           (settings.autoVoiceAnswer ?? true) &&
@@ -734,6 +752,20 @@
       hud.onKbUpdated((snap) => {
         kbSnapshot = snap;
       }),
+      hud.onMockActive((active) => {
+        mockActive = active;
+        if (active) {
+          clearVoiceTurnBuffers(false);
+        }
+      }),
+      hud.onMockUpdated((snap) => {
+        mockSnapshot = snap;
+      }),
+      hud.onMockDelta((delta) => {
+        if (surface === 'settings') {
+          mockStreamDelta = delta;
+        }
+      }),
       hud.onPanicWipe(() => {
         liveTranscript = null;
         liveKbHits = [];
@@ -808,6 +840,7 @@
           profile = await hud.getCandidateProfile();
           appLogs = await hud.getAppLogs();
           kbSnapshot = await hud.listKbCards();
+          mockSnapshot = await hud.getMockState();
         }
         if (surface === 'settings' || surface === 'onboarding') {
           void hud.getGitHubStats().then((stats) => {
@@ -965,6 +998,7 @@
       void hud.snapAnswerToWebcam().then((snapped) => {
         webcamSnapped = snapped;
       })}
+    onOpenMockInterview={() => void hud.toggleSettings(true, 'mock')}
     onToggleAnswerStyle={() =>
       void saveSettings({
         ...settings,
@@ -1008,6 +1042,10 @@
     {downloadProgress}
     {profile}
     {kbSnapshot}
+    {mockSnapshot}
+    {listening}
+    {liveTranscript}
+    {mockStreamDelta}
     {githubStats}
     {updateState}
     requestedTab={requestedSettingsTab}
@@ -1029,6 +1067,33 @@
       kbSnapshot = await hud.resetKbPresets();
     }}
     onTestKbSearch={(query: string) => hud.searchKbPreview(query, 5)}
+    onMockTabChange={(active: boolean) => {
+      const wasMock = mockActive;
+      void hud.setMockModeActive(active);
+      if (!active && wasMock && listening) {
+        void hud.stopListening();
+      }
+    }}
+    onToggleMockMic={async () => {
+      try {
+        if (listening) {
+          await hud.stopListening();
+        } else {
+          await hud.startMockMicListening();
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        showDropFeedback(msg);
+      }
+    }}
+    onGradeMockAnswer={(params) => hud.gradeMockAnswer(params)}
+    onGenerateMockFollowup={(params) => hud.generateMockFollowup(params)}
+    onSaveMockPractice={async (entry: MockPracticeEntry) => {
+      mockSnapshot = await hud.saveMockPractice(entry);
+    }}
+    onDeleteMockPractice={async (id: string) => {
+      mockSnapshot = await hud.deleteMockPractice(id);
+    }}
     onCheckForUpdate={() => void hud.checkForUpdate().then((st) => (updateState = st)).catch(() => {})}
     onInstallUpdate={() => void hud.installAppUpdate().then((st) => (updateState = st)).catch(() => {})}
     onCancelUpdate={() => void hud.cancelAppUpdate().then((st) => (updateState = st)).catch(() => {})}
@@ -1066,7 +1131,7 @@
         apiKeysConfigured = boot.apiKeysConfigured;
       })}
     onRestartOnboarding={() => void hud.restartOnboarding()}
-    onClose={() => void hud.toggleSettings(false)}
+    onClose={closeSettingsCleanly}
     onQuit={() => void hud.quitApp()}
   />
 {:else}

@@ -2,6 +2,7 @@ pub mod ai;
 pub mod config;
 pub mod knowledge_base;
 pub mod logger;
+pub mod mock_interview;
 pub mod pipeline;
 pub mod platform;
 pub mod skills;
@@ -9,13 +10,20 @@ pub mod stt;
 pub mod updater;
 pub mod window_coordinator;
 
-use ai::providers::verify_provider_api_key;
-use ai::router::{StreamDelta, ai_routes_readiness_error};
+use ai::providers::{InferenceRequest, verify_provider_api_key};
+use ai::router::{StreamDelta, ai_routes_readiness_error, run_with_failover};
 use config::chats::{ChatSession, ChatStore, StoredAnswerEntry, load_chats, now_ms, save_chats};
 use config::secrets;
-use config::settings::{AppSettings, LlmProviderId, WhisperModelId, load_settings, save_settings};
+use config::settings::{
+    AppSettings, AudioSourceMode, LlmProviderId, WhisperModelId, load_settings, save_settings,
+};
 use knowledge_base::{KbCard, KbImportResult, KbSearchHit, KbSnapshot, KnowledgeBase};
 use logger::LogEntry;
+use mock_interview::{
+    FollowUpHint, MockScore, MockSnapshot, MockStore, PracticeEntry, RubricItem,
+    bank_to_reference_cards, build_followup_prompts, build_grade_prompts, extract_md_section,
+    parse_verdict, practice_to_reference_cards, strip_verdict,
+};
 use pipeline::{CaptureSummary, PipelineRuntime, PromptRunInput, read_dropped_text_file};
 use platform::traits::{CaptureRect, KeyTyper, StealthStatus, TyperOptions};
 use serde::Serialize;
@@ -45,6 +53,8 @@ pub struct AppState {
     pub profile: Mutex<CandidateProfile>,
     pub chats: Mutex<ChatStore>,
     pub kb: Mutex<KnowledgeBase>,
+    pub mock: Mutex<MockStore>,
+    pub mock_active: AtomicBool,
     pub github_stats_cache: Mutex<Option<(std::time::Instant, GitHubRepoStats)>>,
     pub coordinator: WindowCoordinator,
     pub pipeline: Arc<PipelineRuntime>,
@@ -525,6 +535,231 @@ fn warmup_ai_connection(state: State<AppState>) {
     spawn_llm_warmup(state.pipeline.http_client.clone(), &settings);
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MockGradeResult {
+    pub raw_markdown: String,
+    pub score: Option<MockScore>,
+    pub better_answer: String,
+    pub takeaway: String,
+}
+
+fn sync_mock_into_kb(state: &AppState) {
+    let refs = state.mock.lock().ok().map(|m| {
+        (
+            bank_to_reference_cards(&m.bank),
+            practice_to_reference_cards(&m.practice_history),
+        )
+    });
+    if let Some((bank_cards, practice_cards)) = refs
+        && let Ok(mut kb) = state.kb.lock()
+    {
+        kb.set_runtime_references(bank_cards, practice_cards);
+    }
+}
+
+#[tauri::command]
+fn get_mock_state(state: State<AppState>) -> MockSnapshot {
+    state
+        .mock
+        .lock()
+        .map(|m| m.snapshot())
+        .unwrap_or_else(|_| MockStore::default().snapshot())
+}
+
+#[tauri::command]
+fn set_mock_mode_active(app: AppHandle, state: State<AppState>, active: bool) {
+    state.mock_active.store(active, Ordering::Release);
+    let _ = app.emit("hud:mock-active", active);
+}
+
+#[tauri::command]
+fn start_mock_mic_listening(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    let mut settings = state
+        .settings
+        .lock()
+        .map_err(|_| "settings lock poisoned".to_string())?
+        .clone();
+    // Always capture user's microphone during mock practice without mutating saved loopback settings.
+    settings.audio_source_mode = AudioSourceMode::Mic;
+    state.mock_active.store(true, Ordering::Release);
+    let _ = app.emit("hud:mock-active", true);
+    state.pipeline.start_listening(app.clone(), settings)?;
+    let _ = app.emit("hud:listening-changed", true);
+    Ok(())
+}
+
+#[tauri::command]
+fn save_mock_practice(
+    app: AppHandle,
+    state: State<AppState>,
+    entry: PracticeEntry,
+) -> Result<MockSnapshot, String> {
+    let snap = {
+        let mut mock = state
+            .mock
+            .lock()
+            .map_err(|_| "mock store lock poisoned".to_string())?;
+        mock.save_practice(&app, entry)?
+    };
+    sync_mock_into_kb(&state);
+    let _ = app.emit("hud:mock-updated", &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+fn delete_mock_practice(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+) -> Result<MockSnapshot, String> {
+    let snap = {
+        let mut mock = state
+            .mock
+            .lock()
+            .map_err(|_| "mock store lock poisoned".to_string())?;
+        mock.delete_practice(&app, &id)?
+    };
+    sync_mock_into_kb(&state);
+    let _ = app.emit("hud:mock-updated", &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn grade_mock_answer(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request_id: String,
+    question: String,
+    rubric: Vec<RubricItem>,
+    avoid: Vec<String>,
+    reference_answer: String,
+    user_answer: String,
+    spoken_seconds: u32,
+    follow_up_depth: Option<u8>,
+    attempts: Option<u8>,
+) -> Result<MockGradeResult, String> {
+    let settings = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
+    if let Some(err) = ai_routes_readiness_error(&settings.routes) {
+        return Err(err);
+    }
+    let profile_ctx = state
+        .profile
+        .lock()
+        .ok()
+        .map(|p| p.to_prompt_context())
+        .filter(|s| !s.trim().is_empty());
+
+    let (system_prompt, user_prompt) = build_grade_prompts(
+        &question,
+        &rubric,
+        &avoid,
+        &reference_answer,
+        &user_answer,
+        spoken_seconds,
+        profile_ctx.as_deref(),
+    );
+
+    let req = InferenceRequest {
+        system_prompt,
+        history: Vec::new(),
+        user_prompt,
+        image_jpeg: None,
+    };
+
+    let mut full_raw = String::new();
+    run_with_failover(
+        &state.pipeline.http_client,
+        &settings.routes,
+        &request_id,
+        &req,
+        |delta| {
+            if delta.kind == "chunk"
+                && let Some(text) = &delta.text
+            {
+                full_raw.push_str(text);
+            }
+            let _ = app.emit_to("settings", "hud:mock-delta", &delta);
+        },
+    )
+    .await?;
+
+    let score = parse_verdict(
+        &full_raw,
+        &rubric,
+        follow_up_depth.unwrap_or(0),
+        attempts.unwrap_or(1),
+    );
+    let cleaned_md = strip_verdict(&full_raw);
+    let better_answer = extract_md_section(&cleaned_md, "升级版口述示范");
+    let takeaway = extract_md_section(&cleaned_md, "一句话改进建议");
+
+    Ok(MockGradeResult {
+        raw_markdown: cleaned_md,
+        score,
+        better_answer,
+        takeaway,
+    })
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn generate_mock_followup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request_id: String,
+    question: String,
+    user_answer: String,
+    follow_up_hints: Vec<FollowUpHint>,
+    pressure: bool,
+) -> Result<String, String> {
+    let settings = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
+    if let Some(err) = ai_routes_readiness_error(&settings.routes) {
+        return Err(err);
+    }
+    let profile_ctx = state
+        .profile
+        .lock()
+        .ok()
+        .map(|p| p.to_prompt_context())
+        .filter(|s| !s.trim().is_empty());
+
+    let (system_prompt, user_prompt) = build_followup_prompts(
+        &question,
+        &user_answer,
+        &follow_up_hints,
+        pressure,
+        profile_ctx.as_deref(),
+    );
+
+    let req = InferenceRequest {
+        system_prompt,
+        history: Vec::new(),
+        user_prompt,
+        image_jpeg: None,
+    };
+
+    let mut full_text = String::new();
+    run_with_failover(
+        &state.pipeline.http_client,
+        &settings.routes,
+        &request_id,
+        &req,
+        |delta| {
+            if delta.kind == "chunk"
+                && let Some(text) = &delta.text
+            {
+                full_text.push_str(text);
+            }
+            let _ = app.emit_to("settings", "hud:mock-delta", &delta);
+        },
+    )
+    .await?;
+
+    Ok(full_text.trim().to_string())
+}
+
 #[tauri::command]
 fn open_snipper(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     let settings = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
@@ -641,6 +876,8 @@ fn start_listening(app: AppHandle, state: State<AppState>) -> Result<(), String>
         .lock()
         .map_err(|_| "settings lock poisoned".to_string())?
         .clone();
+    state.mock_active.store(false, Ordering::Release);
+    let _ = app.emit("hud:mock-active", false);
     state
         .pipeline
         .start_listening(app.clone(), settings.clone())?;
@@ -1989,7 +2226,12 @@ pub fn run() {
             let loaded = load_settings(app.handle());
             let profile = load_profile(app.handle());
             let chats = load_chats(app.handle());
-            let kb = KnowledgeBase::load_or_seed(app.handle());
+            let mut kb = KnowledgeBase::load_or_seed(app.handle());
+            let mock = MockStore::load_or_seed(app.handle());
+            kb.set_runtime_references(
+                bank_to_reference_cards(&mock.bank),
+                practice_to_reference_cards(&mock.practice_history),
+            );
             let local_data = app
                 .path()
                 .app_local_data_dir()
@@ -2009,6 +2251,8 @@ pub fn run() {
                 profile: Mutex::new(profile),
                 chats: Mutex::new(chats),
                 kb: Mutex::new(kb),
+                mock: Mutex::new(mock),
+                mock_active: AtomicBool::new(false),
                 github_stats_cache: Mutex::new(None),
                 coordinator,
                 pipeline,
@@ -2076,6 +2320,13 @@ pub fn run() {
             reset_kb_presets,
             search_kb_preview,
             warmup_ai_connection,
+            get_mock_state,
+            set_mock_mode_active,
+            start_mock_mic_listening,
+            save_mock_practice,
+            delete_mock_practice,
+            grade_mock_answer,
+            generate_mock_followup,
             open_snipper,
             close_snipper,
             toggle_settings_window,

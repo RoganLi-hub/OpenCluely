@@ -25,6 +25,12 @@ pub struct KbSearchHit {
     pub detail: String,
     pub score: f64,
     pub keyword_hits: usize,
+    #[serde(default = "default_kb_source")]
+    pub source: String,
+}
+
+fn default_kb_source() -> String {
+    "core".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +64,8 @@ struct IndexedCard {
 
 pub struct KnowledgeBase {
     cards: Vec<KbCard>,
+    bank_cards: Vec<KbCard>,
+    practice_cards: Vec<KbCard>,
     index: Vec<IndexedCard>,
     inv_index: HashMap<String, Vec<(usize, usize)>>,
     avg_doc_len: f64,
@@ -69,6 +77,8 @@ impl Default for KnowledgeBase {
     fn default() -> Self {
         let mut kb = Self {
             cards: build_default_presets(),
+            bank_cards: Vec::new(),
+            practice_cards: Vec::new(),
             index: Vec::new(),
             inv_index: HashMap::new(),
             avg_doc_len: 1.0,
@@ -350,6 +360,8 @@ impl KnowledgeBase {
                     .collect();
                 let mut kb = Self {
                     cards: valid_cards,
+                    bank_cards: Vec::new(),
+                    practice_cards: Vec::new(),
                     index: Vec::new(),
                     inv_index: HashMap::new(),
                     avg_doc_len: 1.0,
@@ -403,6 +415,34 @@ impl KnowledgeBase {
             cards: self.cards.clone(),
             warning: self.warning.clone(),
         }
+    }
+
+    /// Injects runtime mock-interview bank & saved practice answers into unified `<1ms` retrieval
+    /// without mutating `knowledge_base.json` on disk.
+    pub fn set_runtime_references(
+        &mut self,
+        bank_cards: Vec<KbCard>,
+        practice_cards: Vec<KbCard>,
+    ) {
+        self.bank_cards = bank_cards;
+        self.practice_cards = practice_cards;
+        self.rebuild_index();
+    }
+
+    fn total_searchable(&self) -> usize {
+        self.cards.len() + self.bank_cards.len() + self.practice_cards.len()
+    }
+
+    fn card_with_source(&self, mut idx: usize) -> (&KbCard, &'static str) {
+        if idx < self.cards.len() {
+            return (&self.cards[idx], "core");
+        }
+        idx -= self.cards.len();
+        if idx < self.bank_cards.len() {
+            return (&self.bank_cards[idx], "bank");
+        }
+        idx -= self.bank_cards.len();
+        (&self.practice_cards[idx], "practice")
     }
 
     pub fn reset_to_presets(&mut self, app: &AppHandle) -> Result<KbSnapshot, String> {
@@ -532,9 +572,11 @@ impl KnowledgeBase {
         self.index.clear();
         self.inv_index.clear();
         let stops = stop_bigrams();
+        let total = self.total_searchable();
         let mut total_len = 0.0;
 
-        for (doc_id, card) in self.cards.iter().enumerate() {
+        for doc_id in 0..total {
+            let (card, _) = self.card_with_source(doc_id);
             let title_lower = normalize_asr_terms(&card.title);
             let kw_tokens = split_keywords(&normalize_asr_terms(&card.keywords));
             let combined = normalize_asr_terms(&format!(
@@ -567,16 +609,16 @@ impl KnowledgeBase {
                 doc_len,
             });
         }
-        self.avg_doc_len = if self.cards.is_empty() {
+        self.avg_doc_len = if total == 0 {
             1.0
         } else {
-            (total_len / self.cards.len() as f64).max(1.0)
+            (total_len / total as f64).max(1.0)
         };
     }
 
-    /// Hybrid `<1ms` retrieval: ASR homophone fix + boundary-safe keyword boost + inverted-index BM25.
+    /// Hybrid `<1ms` retrieval across Core KB + Mock Bank + Saved Practice History.
     pub fn search(&self, query: &str, top_k: usize, min_score: f64) -> Vec<KbSearchHit> {
-        let card_count = self.cards.len();
+        let card_count = self.total_searchable();
         if card_count == 0 || query.trim().is_empty() || top_k == 0 {
             return Vec::new();
         }
@@ -617,7 +659,8 @@ impl KnowledgeBase {
         }
 
         let mut scored: Vec<KbSearchHit> = Vec::with_capacity(card_count);
-        for (i, card) in self.cards.iter().enumerate() {
+        for i in 0..card_count {
+            let (card, src) = self.card_with_source(i);
             let idx = &self.index[i];
             let mut score = bm25_scores[i] * 0.9;
             let mut kw_hits = 0usize;
@@ -643,7 +686,13 @@ impl KnowledgeBase {
                 score += 4.5;
             }
 
+            // Gently prioritize the candidate's own polished mock-practice answers and curated bank rubrics.
             if score >= min_score {
+                if src == "practice" {
+                    score += 1.5;
+                } else if src == "bank" {
+                    score += 0.5;
+                }
                 scored.push(KbSearchHit {
                     id: card.id.clone(),
                     category: card.category.clone(),
@@ -652,6 +701,7 @@ impl KnowledgeBase {
                     detail: card.detail.clone(),
                     score,
                     keyword_hits: kw_hits,
+                    source: src.to_string(),
                 });
             }
         }
@@ -672,12 +722,18 @@ impl KnowledgeBase {
             return String::new();
         }
         let mut out = String::from(
-            "\n\n<local_kb_reference>\n以下为本地软件测试知识库毫秒检索命中的高优参考（高度相关时优先融合其中的专业思路、参数与排查步骤，用自然口语表达，切勿照念标题；弱相关或无关则忽略）：\n",
+            "\n\n<local_kb_reference>\n以下为本地软件测试三层知识库毫秒检索命中的高优参考（若命中【★模拟练题已沉淀】优先沿用候选人考前练顺的话术；若命中【★岗位题库高优参考】务必遵守【避坑/禁说】红线；弱相关或无关则忽略）：\n",
         );
         for (i, h) in hits.iter().enumerate() {
+            let tag = match h.source.as_str() {
+                "practice" => "【★模拟练题已沉淀】",
+                "bank" => "【★岗位题库高优参考】",
+                _ => "",
+            };
             out.push_str(&format!(
-                "{}. [{}] {}\n   - 速记锚点：{}\n   - 详细要点：{}\n",
+                "{}. {}[{}] {}\n   - 速记锚点：{}\n   - 详细要点：{}\n",
                 i + 1,
+                tag,
                 h.category,
                 h.title,
                 h.quick_cue,
@@ -947,5 +1003,25 @@ mod tests {
         let hits_hashmap = kb.search("哈什迈普底层数据结构和扩容机制", 3, 3.0);
         assert!(!hits_hashmap.is_empty());
         assert_eq!(hits_hashmap[0].id, "java_01");
+    }
+
+    #[test]
+    fn runtime_practice_cards_surface_in_unified_search() {
+        let mut kb = KnowledgeBase::default();
+        kb.set_runtime_references(
+            Vec::new(),
+            vec![card(
+                "prac_custom_1",
+                "练题沉淀·接口与网络",
+                "支付回调幂等测试怎么测",
+                "支付回调,幂等,重复通知",
+                "重放同一笔回调报文验证状态机与唯一流水约束",
+                "我用抓包重放同一笔支付成功回调，确认订单只入账一次。",
+            )],
+        );
+        let hits = kb.search("支付回调重复通知幂等怎么测", 3, 3.0);
+        assert!(!hits.is_empty());
+        assert_eq!(hits[0].source, "practice");
+        assert_eq!(hits[0].id, "prac_custom_1");
     }
 }

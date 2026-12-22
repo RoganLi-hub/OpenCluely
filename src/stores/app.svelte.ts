@@ -17,6 +17,11 @@ import type {
   KbSnapshot,
   LlmProviderId,
   LogEntry,
+  MockFollowUpHint,
+  MockGradeResult,
+  MockPracticeEntry,
+  MockRubricItem,
+  MockSnapshot,
   ModelDownloadProgress,
   StealthStatus,
   StreamDelta,
@@ -145,6 +150,59 @@ export function createHudClient() {
     },
     async warmupAiConnection(): Promise<void> {
       return invoke('warmup_ai_connection');
+    },
+    async getMockState(): Promise<MockSnapshot> {
+      return invoke<MockSnapshot>('get_mock_state');
+    },
+    async setMockModeActive(active: boolean): Promise<void> {
+      return invoke('set_mock_mode_active', { active });
+    },
+    async startMockMicListening(): Promise<void> {
+      return invoke('start_mock_mic_listening');
+    },
+    async saveMockPractice(entry: MockPracticeEntry): Promise<MockSnapshot> {
+      return invoke<MockSnapshot>('save_mock_practice', { entry });
+    },
+    async deleteMockPractice(id: string): Promise<MockSnapshot> {
+      return invoke<MockSnapshot>('delete_mock_practice', { id });
+    },
+    async gradeMockAnswer(params: {
+      requestId: string;
+      question: string;
+      rubric: MockRubricItem[];
+      avoid: string[];
+      referenceAnswer: string;
+      userAnswer: string;
+      spokenSeconds: number;
+      followUpDepth?: number;
+      attempts?: number;
+    }): Promise<MockGradeResult> {
+      return invoke<MockGradeResult>('grade_mock_answer', {
+        requestId: params.requestId,
+        question: params.question,
+        rubric: params.rubric,
+        avoid: params.avoid,
+        referenceAnswer: params.referenceAnswer,
+        userAnswer: params.userAnswer,
+        spokenSeconds: params.spokenSeconds,
+        followUpDepth: params.followUpDepth ?? 0,
+        attempts: params.attempts ?? 1,
+      });
+    },
+    async generateMockFollowup(params: {
+      requestId: string;
+      question: string;
+      userAnswer: string;
+      followUpHints: MockFollowUpHint[];
+      pressure: boolean;
+    }): Promise<string> {
+      return invoke<string>('generate_mock_followup', {
+        requestId: params.requestId,
+        question: params.question,
+        userAnswer: params.userAnswer,
+        followUpHints: params.followUpHints,
+        pressure: params.pressure,
+      });
     },
     async openSnipper(): Promise<void> {
       return invoke('open_snipper');
@@ -364,6 +422,15 @@ export function createHudClient() {
     },
     onKbUpdated(cb: (snapshot: KbSnapshot) => void) {
       return listen<KbSnapshot>('hud:kb-updated', (e) => cb(e.payload));
+    },
+    onMockActive(cb: (active: boolean) => void) {
+      return listen<boolean>('hud:mock-active', (e) => cb(e.payload));
+    },
+    onMockUpdated(cb: (snapshot: MockSnapshot) => void) {
+      return listen<MockSnapshot>('hud:mock-updated', (e) => cb(e.payload));
+    },
+    onMockDelta(cb: (delta: StreamDelta) => void) {
+      return listen<StreamDelta>('hud:mock-delta', (e) => cb(e.payload));
     },
     onPanicWipe(cb: () => void) {
       return listen('hud:panic-wipe', () => cb());

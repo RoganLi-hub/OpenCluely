@@ -22,6 +22,7 @@
     X,
   } from 'lucide-svelte';
   import DropdownMenu from '../components/DropdownMenu.svelte';
+  import MockInterviewStudio from '../components/MockInterviewStudio.svelte';
   import { clonePlain } from '../lib/clone';
   import { handleDragRegionMouseDown } from '../lib/drag';
   import {
@@ -40,8 +41,15 @@
     KbSnapshot,
     LlmProviderId,
     LogEntry,
+    MockFollowUpHint,
+    MockGradeResult,
+    MockPracticeEntry,
+    MockRubricItem,
+    MockSnapshot,
     ModelDownloadProgress,
     StealthStatus,
+    StreamDelta,
+    TranscriptLine,
     WhisperModelId,
     WhisperModelSpec,
   } from '../lib/types';
@@ -54,9 +62,13 @@
     downloadProgress: ModelDownloadProgress | null;
     profile: CandidateProfile;
     kbSnapshot?: KbSnapshot;
+    mockSnapshot?: MockSnapshot;
+    listening?: boolean;
+    liveTranscript?: TranscriptLine | null;
+    mockStreamDelta?: StreamDelta | null;
     githubStats?: GitHubRepoStats | null;
     updateState?: AppUpdateState | null;
-    requestedTab?: { tab: 'about'; tick: number } | null;
+    requestedTab?: { tab: 'about' | 'mock' | 'kb'; tick: number } | null;
     logs?: LogEntry[];
     fileDragActive?: boolean;
     dropFeedback?: string | null;
@@ -65,6 +77,28 @@
     onImportKbMarkdown?: (markdown: string, category: string) => Promise<number>;
     onResetKbPresets?: () => Promise<void> | void;
     onTestKbSearch?: (query: string) => Promise<KbSearchHit[]>;
+    onMockTabChange?: (active: boolean) => void;
+    onToggleMockMic?: () => Promise<void> | void;
+    onGradeMockAnswer?: (params: {
+      requestId: string;
+      question: string;
+      rubric: MockRubricItem[];
+      avoid: string[];
+      referenceAnswer: string;
+      userAnswer: string;
+      spokenSeconds: number;
+      followUpDepth: number;
+      attempts: number;
+    }) => Promise<MockGradeResult>;
+    onGenerateMockFollowup?: (params: {
+      requestId: string;
+      question: string;
+      userAnswer: string;
+      followUpHints: MockFollowUpHint[];
+      pressure: boolean;
+    }) => Promise<string>;
+    onSaveMockPractice?: (entry: MockPracticeEntry) => Promise<void> | void;
+    onDeleteMockPractice?: (id: string) => Promise<void> | void;
     onSave: (next: AppSettings) => void;
     onSaveKey: (provider: string, key: string) => void;
     onVerifyKey?: (provider: LlmProviderId, key?: string, baseUrl?: string) => Promise<string>;
@@ -94,6 +128,13 @@
     downloadProgress,
     profile,
     kbSnapshot = { cards: [], warning: null },
+    mockSnapshot = {
+      bank: { name: '软件测试高频真题库', jobDescription: '', questions: [] },
+      practiceHistory: [],
+    },
+    listening = false,
+    liveTranscript = null,
+    mockStreamDelta = null,
     githubStats = null,
     updateState = null,
     requestedTab = null,
@@ -105,6 +146,12 @@
     onImportKbMarkdown,
     onResetKbPresets,
     onTestKbSearch,
+    onMockTabChange,
+    onToggleMockMic,
+    onGradeMockAnswer,
+    onGenerateMockFollowup,
+    onSaveMockPractice,
+    onDeleteMockPractice,
     onSave,
     onSaveKey,
     onVerifyKey,
@@ -126,7 +173,11 @@
     onQuit,
   }: Props = $props();
 
-  let activeTab = $state<'models' | 'voice' | 'skills' | 'kb' | 'stealth' | 'logs' | 'about'>('models');
+  let activeTab = $state<'models' | 'voice' | 'skills' | 'kb' | 'mock' | 'stealth' | 'logs' | 'about'>('models');
+
+  $effect(() => {
+    onMockTabChange?.(activeTab === 'mock');
+  });
   let kbFilter = $state('');
   let kbTestQuery = $state('');
   let kbTestHits = $state<KbSearchHit[]>([]);
@@ -484,6 +535,7 @@
         { id: 'voice', label: '语音与识别', icon: Mic },
         { id: 'skills', label: '模式与资料', icon: Keyboard },
         { id: 'kb', label: '测试知识库', icon: BookOpen },
+        { id: 'mock', label: '模拟面试', icon: Sparkles },
         { id: 'stealth', label: '隐身与快捷键', icon: ShieldCheck },
         { id: 'logs', label: '指南与日志', icon: Info },
         { id: 'about', label: '关于', icon: Sparkles },
@@ -2067,6 +2119,18 @@
             {/each}
           </div>
         </div>
+      {:else if activeTab === 'mock'}
+        <MockInterviewStudio
+          {mockSnapshot}
+          {listening}
+          {liveTranscript}
+          {mockStreamDelta}
+          {onToggleMockMic}
+          onGradeAnswer={onGradeMockAnswer}
+          onGenerateFollowup={onGenerateMockFollowup}
+          onSavePractice={onSaveMockPractice}
+          onDeletePractice={onDeleteMockPractice}
+        />
       {/if}
     </div>
 

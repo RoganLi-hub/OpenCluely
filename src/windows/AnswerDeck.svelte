@@ -66,6 +66,7 @@
     onSolveTranscript: (text: string) => void;
     onQuickFollowup?: (slot: 1 | 2 | 3 | 4) => void;
     onSnapToWebcam?: () => void;
+    onOpenMockInterview?: () => void;
     onToggleAnswerStyle?: () => void;
     onToggleAutoAnswer?: () => void;
     onToggleMic?: () => void;
@@ -109,6 +110,7 @@
     onSolveTranscript,
     onQuickFollowup,
     onSnapToWebcam,
+    onOpenMockInterview,
     onToggleAnswerStyle,
     onToggleAutoAnswer,
     onToggleMic,
@@ -466,6 +468,17 @@
           </button>
         {/if}
 
+        {#if onOpenMockInterview}
+          <button
+            type="button"
+            onclick={onOpenMockInterview}
+            class="rounded-md px-1.5 py-0.5 text-[10px] font-medium border border-white/10 bg-white/[0.05] text-slate-300 hover:text-emerald-200 hover:border-emerald-400/35 transition-colors cursor-pointer"
+            title="打开软件测试模拟面试教练（练题沉淀自动反哺实战知识库）"
+          >
+            模拟
+          </button>
+        {/if}
+
         <div class="inline-flex items-center rounded-md border border-white/10 bg-black/25 overflow-hidden">
           <button
             type="button"
@@ -735,9 +748,11 @@
     <!-- Live <1ms Local KB Preview Bar while interviewer is still speaking -->
     {#if liveKbHits.length > 0 && settings.kbEnabled !== false}
       <div class="px-3.5 py-1.5 border-b border-emerald-400/25 bg-emerald-950/50 flex items-start gap-2 shrink-0">
-        <span class="inline-flex items-center gap-1 font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-100 border border-emerald-400/30 shrink-0 mt-0.5">
+        <span class="inline-flex items-center gap-1 font-mono text-[10px] px-1.5 py-0.5 rounded border shrink-0 mt-0.5 {liveKbHits[0].source === 'practice'
+          ? 'bg-amber-500/25 text-amber-100 border-amber-400/35'
+          : 'bg-emerald-500/25 text-emerald-100 border-emerald-400/30'}">
           <BookOpen class="w-3 h-3" />
-          <span>秒命 · {liveKbHits[0].category}</span>
+          <span>{liveKbHits[0].source === 'practice' ? '练题沉淀' : liveKbHits[0].source === 'bank' ? '题库秒命' : `秒命 · ${liveKbHits[0].category}`}</span>
         </span>
         <div class="text-[13px] leading-snug text-emerald-50 font-medium break-words flex-1 min-w-0 line-clamp-2">
           {liveKbHits[0].quickCue}
@@ -778,8 +793,14 @@
 
               {#if item.entry.kbHits && item.entry.kbHits.length > 0}
                 <div class="rounded-lg border border-emerald-400/20 bg-emerald-500/[0.07] px-2.5 py-1.5 flex items-start gap-2">
-                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 shrink-0 mt-0.5">
-                    知识库 · {item.entry.kbHits[0].category}
+                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 mt-0.5 {item.entry.kbHits[0].source === 'practice'
+                    ? 'bg-amber-500/25 text-amber-100'
+                    : 'bg-emerald-500/20 text-emerald-200'}">
+                    {item.entry.kbHits[0].source === 'practice'
+                      ? '练题沉淀'
+                      : item.entry.kbHits[0].source === 'bank'
+                        ? '岗位题库'
+                        : `知识库 · ${item.entry.kbHits[0].category}`}
                   </span>
                   <div class="text-[12.5px] leading-snug text-emerald-100/95 font-medium break-words flex-1 min-w-0">
                     {item.entry.kbHits[0].quickCue}
