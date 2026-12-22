@@ -46,6 +46,7 @@ export function upsertAnswerInit(
       source: init.source,
       skillId: init.skillId,
       ocrElapsedMs: init.ocrElapsedMs,
+      kbHits: init.kbHits,
       content: '',
       streaming: true,
       createdAt: Date.now(),
@@ -76,6 +77,7 @@ export function upsertAnswerInit(
         source: init.source,
         skillId: init.skillId,
         ocrElapsedMs: init.ocrElapsedMs ?? prev.ocrElapsedMs,
+        kbHits: init.kbHits ?? prev.kbHits,
         streaming: true,
         error: undefined,
       };
@@ -92,6 +94,7 @@ export function upsertAnswerInit(
       source: init.source,
       skillId: init.skillId,
       ocrElapsedMs: init.ocrElapsedMs,
+      kbHits: init.kbHits,
       content: '',
       streaming: true,
       createdAt: Date.now(),
@@ -237,6 +240,7 @@ export function mergeBackendChats(
         model: keepLocalStream ? (loc.model ?? inc.model) : inc.model,
         latencyMs: keepLocalStream ? (loc.latencyMs ?? inc.latencyMs) : inc.latencyMs,
         ocrElapsedMs: inc.ocrElapsedMs ?? loc.ocrElapsedMs,
+        kbHits: inc.kbHits ?? loc.kbHits,
         content: keepLocalStream ? loc.content : inc.content,
       };
     });

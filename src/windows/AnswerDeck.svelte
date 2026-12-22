@@ -2,6 +2,8 @@
   import { untrack } from 'svelte';
   import {
     AlertCircle,
+    BookOpen,
+    Camera,
     ChevronLeft,
     ChevronRight,
     Clipboard,
@@ -28,7 +30,14 @@
   import { renderAssistantMarkdown } from '../lib/markdown';
   import { errorNeedsSettingsAction } from '../lib/readiness';
   import { stripReasoningTags } from '../lib/sanitizer';
-  import type { AnswerEntry, AppSettings, ChatSession, TranscriptLine, TyperStatusPayload } from '../lib/types';
+  import type {
+    AnswerEntry,
+    AppSettings,
+    ChatSession,
+    KbSearchHit,
+    TranscriptLine,
+    TyperStatusPayload,
+  } from '../lib/types';
 
   interface Props {
     settings: AppSettings;
@@ -37,6 +46,9 @@
     entries: AnswerEntry[];
     activeIndex: number;
     liveTranscript: TranscriptLine | null;
+    liveKbHits?: KbSearchHit[];
+    webcamSnapped?: boolean;
+    scrollCommand?: { dir: 'up' | 'down'; tick: number } | null;
     listening?: boolean;
     voiceBlockedReason?: string | null;
     aiBlockedReason?: string | null;
@@ -52,6 +64,9 @@
     onChangeIndex: (index: number) => void;
     onSubmitFollowUp: (prompt: string) => void;
     onSolveTranscript: (text: string) => void;
+    onQuickFollowup?: (slot: 1 | 2 | 3 | 4) => void;
+    onSnapToWebcam?: () => void;
+    onToggleAnswerStyle?: () => void;
     onToggleAutoAnswer?: () => void;
     onToggleMic?: () => void;
     onOpenSettings?: () => void;
@@ -74,6 +89,9 @@
     entries,
     activeIndex,
     liveTranscript,
+    liveKbHits = [],
+    webcamSnapped = false,
+    scrollCommand = null,
     listening = false,
     voiceBlockedReason = null,
     aiBlockedReason = null,
@@ -89,6 +107,9 @@
     onChangeIndex,
     onSubmitFollowUp,
     onSolveTranscript,
+    onQuickFollowup,
+    onSnapToWebcam,
+    onToggleAnswerStyle,
     onToggleAutoAnswer,
     onToggleMic,
     onOpenSettings,
@@ -118,6 +139,7 @@
   let lastSnippetCount = 0;
   let lastFocusTick = 0;
   let lastPanicTick = 0;
+  let lastScrollTick = 0;
 
   const effectiveSessions = $derived(
     sessions.length > 0
@@ -217,6 +239,16 @@
       followUp = '';
       tapSnippetKey = null;
       selectedSnippetIndex = 0;
+    }
+  });
+
+  $effect(() => {
+    if (scrollCommand && scrollCommand.tick > lastScrollTick) {
+      lastScrollTick = scrollCommand.tick;
+      if (scrollContainer) {
+        const delta = scrollCommand.dir === 'up' ? -150 : 150;
+        scrollContainer.scrollBy({ top: delta, behavior: 'smooth' });
+      }
     }
   });
 
@@ -407,6 +439,33 @@
       </div>
 
       <div class="flex items-center gap-1 shrink-0">
+        {#if onToggleAnswerStyle}
+          <button
+            type="button"
+            onclick={onToggleAnswerStyle}
+            class="rounded-md px-1.5 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer {(settings.answerStyle ?? 'compact') === 'flashcard'
+              ? 'bg-amber-500/20 text-amber-200 border-amber-400/35'
+              : 'bg-white/[0.05] text-slate-300 border-white/10 hover:text-white'}"
+            title="切换回答排版：标准一屏口述 / 防扫眼极简闪卡（≤110字）"
+          >
+            {(settings.answerStyle ?? 'compact') === 'flashcard' ? '闪卡' : '标准'}
+          </button>
+        {/if}
+
+        {#if onSnapToWebcam}
+          <button
+            type="button"
+            onclick={onSnapToWebcam}
+            class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer {webcamSnapped
+              ? 'bg-cyan-500/25 text-cyan-100 border-cyan-400/40'
+              : 'bg-white/[0.05] text-slate-300 border-white/10 hover:text-white'}"
+            title="一键贴齐摄像头窄栏 / 恢复标准宽栏 (Alt+T)"
+          >
+            <Camera class="w-3 h-3" />
+            <span class="hidden sm:inline">贴镜头</span>
+          </button>
+        {/if}
+
         <div class="inline-flex items-center rounded-md border border-white/10 bg-black/25 overflow-hidden">
           <button
             type="button"
@@ -673,6 +732,19 @@
       </div>
     {/if}
 
+    <!-- Live <1ms Local KB Preview Bar while interviewer is still speaking -->
+    {#if liveKbHits.length > 0 && settings.kbEnabled !== false}
+      <div class="px-3.5 py-1.5 border-b border-emerald-400/25 bg-emerald-950/50 flex items-start gap-2 shrink-0">
+        <span class="inline-flex items-center gap-1 font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-100 border border-emerald-400/30 shrink-0 mt-0.5">
+          <BookOpen class="w-3 h-3" />
+          <span>秒命 · {liveKbHits[0].category}</span>
+        </span>
+        <div class="text-[13px] leading-snug text-emerald-50 font-medium break-words flex-1 min-w-0 line-clamp-2">
+          {liveKbHits[0].quickCue}
+        </div>
+      </div>
+    {/if}
+
     <!-- Split Workspace: Main Session Thread (Left) + Extracted Code Snippets Sidebar (Right) -->
     <div class="relative flex-1 min-h-0 flex overflow-hidden">
       <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -703,6 +775,17 @@
                   </div>
                 {/if}
               </div>
+
+              {#if item.entry.kbHits && item.entry.kbHits.length > 0}
+                <div class="rounded-lg border border-emerald-400/20 bg-emerald-500/[0.07] px-2.5 py-1.5 flex items-start gap-2">
+                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 shrink-0 mt-0.5">
+                    知识库 · {item.entry.kbHits[0].category}
+                  </span>
+                  <div class="text-[12.5px] leading-snug text-emerald-100/95 font-medium break-words flex-1 min-w-0">
+                    {item.entry.kbHits[0].quickCue}
+                  </div>
+                </div>
+              {/if}
 
               {#if item.entry.error}
                 <div class="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200 space-y-2">
@@ -857,6 +940,26 @@
 
     <!-- Bottom Follow-Up Drawer with Voice Input & Clean Attribution -->
     <div class="px-3 py-2 border-t border-white/10 bg-black/30 shrink-0 space-y-1.5">
+      {#if entries.length > 0 && onQuickFollowup}
+        <div class="flex items-center gap-1 flex-wrap">
+          {#each [
+            { slot: 1 as const, label: 'Alt+1 更简短', tip: '压成 10 秒防扫眼极简版' },
+            { slot: 2 as const, label: 'Alt+2 深挖原理', tip: '不重复表层，直接下潜底层原理与边界' },
+            { slot: 3 as const, label: 'Alt+3 用例·项目', tip: '补高频测试点或测试项目落地案例' },
+            { slot: 4 as const, label: 'Alt+4 极简代码', tip: '直接给可手写运行的核心代码与边界用例' },
+          ] as btn (btn.slot)}
+            <button
+              type="button"
+              disabled={Boolean(aiBlockedReason)}
+              onclick={() => onQuickFollowup(btn.slot)}
+              class="rounded-md border border-white/10 bg-white/[0.04] hover:bg-emerald-500/20 hover:border-emerald-400/35 hover:text-emerald-100 disabled:opacity-40 px-2 py-0.5 text-[10px] font-medium text-slate-300 transition-colors cursor-pointer"
+              title={aiBlockedReason ?? btn.tip}
+            >
+              {btn.label}
+            </button>
+          {/each}
+        </div>
+      {/if}
       <div class="flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-2 py-1 focus-within:border-emerald-400/50 transition-colors">
         <button
           type="button"

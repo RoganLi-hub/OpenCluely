@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod config;
+pub mod knowledge_base;
 pub mod logger;
 pub mod pipeline;
 pub mod platform;
@@ -13,6 +14,7 @@ use ai::router::{StreamDelta, ai_routes_readiness_error};
 use config::chats::{ChatSession, ChatStore, StoredAnswerEntry, load_chats, now_ms, save_chats};
 use config::secrets;
 use config::settings::{AppSettings, LlmProviderId, WhisperModelId, load_settings, save_settings};
+use knowledge_base::{KbCard, KbImportResult, KbSearchHit, KbSnapshot, KnowledgeBase};
 use logger::LogEntry;
 use pipeline::{CaptureSummary, PipelineRuntime, PromptRunInput, read_dropped_text_file};
 use platform::traits::{CaptureRect, KeyTyper, StealthStatus, TyperOptions};
@@ -42,6 +44,7 @@ pub struct AppState {
     pub settings: Mutex<AppSettings>,
     pub profile: Mutex<CandidateProfile>,
     pub chats: Mutex<ChatStore>,
+    pub kb: Mutex<KnowledgeBase>,
     pub github_stats_cache: Mutex<Option<(std::time::Instant, GitHubRepoStats)>>,
     pub coordinator: WindowCoordinator,
     pub pipeline: Arc<PipelineRuntime>,
@@ -398,6 +401,131 @@ fn close_answer_deck(app: AppHandle, state: State<AppState>) -> Result<(), Strin
 }
 
 #[tauri::command]
+fn snap_answer_to_webcam(app: AppHandle, state: State<AppState>) -> Result<bool, String> {
+    state.coordinator.snap_answer_to_webcam(&app)
+}
+
+#[tauri::command]
+fn list_kb_cards(state: State<AppState>) -> KbSnapshot {
+    state
+        .kb
+        .lock()
+        .map(|kb| kb.snapshot())
+        .unwrap_or(KbSnapshot {
+            cards: Vec::new(),
+            warning: Some("知识库锁异常".to_string()),
+        })
+}
+
+#[tauri::command]
+fn upsert_kb_card(
+    app: AppHandle,
+    state: State<AppState>,
+    card: KbCard,
+) -> Result<KbSnapshot, String> {
+    let mut kb = state
+        .kb
+        .lock()
+        .map_err(|_| "knowledge base lock poisoned".to_string())?;
+    let snap = kb.upsert_card(&app, card)?;
+    let _ = app.emit("hud:kb-updated", &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+fn delete_kb_card(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+) -> Result<KbSnapshot, String> {
+    let mut kb = state
+        .kb
+        .lock()
+        .map_err(|_| "knowledge base lock poisoned".to_string())?;
+    let snap = kb.delete_card(&app, &id)?;
+    let _ = app.emit("hud:kb-updated", &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+fn import_kb_markdown(
+    app: AppHandle,
+    state: State<AppState>,
+    markdown: String,
+    category: Option<String>,
+) -> Result<KbImportResult, String> {
+    let mut kb = state
+        .kb
+        .lock()
+        .map_err(|_| "knowledge base lock poisoned".to_string())?;
+    let res = kb.import_markdown(&app, &markdown, category.as_deref().unwrap_or("导入笔记"))?;
+    let _ = app.emit("hud:kb-updated", &res.snapshot);
+    Ok(res)
+}
+
+#[tauri::command]
+fn reset_kb_presets(app: AppHandle, state: State<AppState>) -> Result<KbSnapshot, String> {
+    let mut kb = state
+        .kb
+        .lock()
+        .map_err(|_| "knowledge base lock poisoned".to_string())?;
+    let snap = kb.reset_to_presets(&app)?;
+    let _ = app.emit("hud:kb-updated", &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+fn search_kb_preview(state: State<AppState>, query: String, top_k: Option<usize>) -> Vec<KbSearchHit> {
+    let enabled = state
+        .settings
+        .lock()
+        .map(|s| s.kb_enabled)
+        .unwrap_or(true);
+    if !enabled || query.trim().is_empty() {
+        return Vec::new();
+    }
+    state
+        .kb
+        .lock()
+        .map(|kb| kb.search(&query, top_k.unwrap_or(2).clamp(1, 5), 3.0))
+        .unwrap_or_default()
+}
+
+fn spawn_llm_warmup(http: reqwest::Client, settings: &AppSettings) {
+    let Some(route) = settings.routes.iter().find(|r| r.enabled) else {
+        return;
+    };
+    let target_url = match route.provider {
+        LlmProviderId::Custom | LlmProviderId::Ollama => route
+            .base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+            .map(|s| s.trim_end_matches('/').to_string()),
+        LlmProviderId::Gemini => Some("https://generativelanguage.googleapis.com".to_string()),
+        LlmProviderId::Groq => Some("https://api.groq.com".to_string()),
+        LlmProviderId::Openrouter => Some("https://openrouter.ai".to_string()),
+        LlmProviderId::Openai => Some("https://api.openai.com".to_string()),
+        LlmProviderId::Anthropic => Some("https://api.anthropic.com".to_string()),
+    };
+    if let Some(url) = target_url {
+        tauri::async_runtime::spawn(async move {
+            let _ = http
+                .head(&url)
+                .timeout(std::time::Duration::from_secs(4))
+                .send()
+                .await;
+        });
+    }
+}
+
+#[tauri::command]
+fn warmup_ai_connection(state: State<AppState>) {
+    let settings = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
+    spawn_llm_warmup(state.pipeline.http_client.clone(), &settings);
+}
+
+#[tauri::command]
 fn open_snipper(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     let settings = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
     if let Some(err) = ai_routes_readiness_error(&settings.routes) {
@@ -516,6 +644,7 @@ fn start_listening(app: AppHandle, state: State<AppState>) -> Result<(), String>
     state
         .pipeline
         .start_listening(app.clone(), settings.clone())?;
+    spawn_llm_warmup(state.pipeline.http_client.clone(), &settings);
     if let Err(err) = state
         .coordinator
         .open_answer_deck(&app, settings.window_gap_px)
@@ -709,6 +838,39 @@ struct StreamDispatchRequest {
     source: String,
     ocr_elapsed_ms: Option<u64>,
     image_jpeg: Option<Vec<u8>>,
+    kb_query: Option<String>,
+    allow_long: bool,
+}
+
+fn looks_like_coding_prompt(text: &str) -> bool {
+    let low = text.to_lowercase();
+    const SIGNALS: &[&str] = &[
+        "手撕",
+        "手写",
+        "算法题",
+        "编程题",
+        "代码题",
+        "力扣",
+        "leetcode",
+        "写一段代码",
+        "写段代码",
+        "写一下代码",
+        "写代码",
+        "写一个函数",
+        "写个函数",
+        "写个sql",
+        "写条sql",
+        "写sql",
+        "sql语句",
+        "反转链表",
+        "快速排序",
+        "快排",
+        "二分查找",
+        "冒泡排序",
+        "单例模式代码",
+        "极简代码",
+    ];
+    SIGNALS.iter().any(|s| low.contains(s))
 }
 
 async fn dispatch_answer_prompt(
@@ -756,6 +918,37 @@ async fn dispatch_answer_prompt(
         .coordinator
         .open_answer_deck(app, settings.window_gap_px)?;
 
+    let kb_query_text = req
+        .kb_query
+        .as_deref()
+        .filter(|q| !q.trim().is_empty())
+        .unwrap_or(&req.preview_prompt);
+    let kb_hits: Vec<KbSearchHit> = if settings.kb_enabled {
+        state
+            .kb
+            .lock()
+            .map(|kb| kb.search(kb_query_text, 3, 3.0))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    let is_coding =
+        looks_like_coding_prompt(kb_query_text) || looks_like_coding_prompt(&req.prompt);
+    let mut effective_prompt = req.prompt;
+    if !kb_hits.is_empty() {
+        effective_prompt.push_str(&KnowledgeBase::format_for_llm_prompt(&kb_hits));
+    }
+    if is_coding {
+        effective_prompt.push_str(
+            "\n\n【手撕代码模式】请跳过口语字数限制，直接按两块输出：\n### 先开口\n1 句口语说清核心数据结构、算法思路与时间/空间复杂度。\n### 极简代码\n给出面试现场可直接手写运行的核心代码（用 ``` 代码块，仅在最关键行加简短注释，末尾补 2 个常见边界用例，不要写防追问）。",
+        );
+    } else if !req.allow_long && settings.answer_style == "flashcard" {
+        effective_prompt.push_str(
+            "\n\n【防扫眼闪卡模式】总字数严格控制在 110 字以内，防眼球左右扫动：\n### 先开口\n1 句极短自然口语结论（≤22字）。\n### 核心要点\n- 严格 3~4 条超短锚点（每条 8~16 字，**加粗核心词** + 极短因果短语，一眼扫完就能脱稿）。\n不要写防追问。",
+        );
+    }
+
     let mut init_payload = serde_json::json!({
         "sessionId": req.session_id,
         "requestId": req.request_id,
@@ -765,6 +958,9 @@ async fn dispatch_answer_prompt(
     });
     if let Some(ms) = req.ocr_elapsed_ms {
         init_payload["ocrElapsedMs"] = serde_json::json!(ms);
+    }
+    if !kb_hits.is_empty() {
+        init_payload["kbHits"] = serde_json::json!(kb_hits);
     }
     let _ = app.emit_to("answer", "hud:answer-init", init_payload);
 
@@ -800,7 +996,7 @@ async fn dispatch_answer_prompt(
         &profile,
         PromptRunInput {
             request_id: req.request_id,
-            prompt: req.prompt,
+            prompt: effective_prompt,
             image_jpeg: req.image_jpeg,
             history_override: Some(history_for_session),
         },
@@ -997,6 +1193,8 @@ async fn capture_and_solve(
             source: source_kind.to_string(),
             ocr_elapsed_ms: summary.ocr_elapsed_ms,
             image_jpeg: jpeg,
+            kb_query: None,
+            allow_long: false,
         },
     )
     .await
@@ -1060,12 +1258,16 @@ fn try_supersede_early_stream(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn ask_ai_prompt(
     app: AppHandle,
     state: State<'_, AppState>,
     request_id: String,
     prompt: String,
     source: Option<String>,
+    display_prompt: Option<String>,
+    kb_query: Option<String>,
+    allow_long: Option<bool>,
 ) -> Result<(), String> {
     let settings = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
     if let Some(err) = ai_routes_readiness_error(&settings.routes) {
@@ -1076,17 +1278,22 @@ async fn ask_ai_prompt(
         .lock()
         .map(|c| c.active_session_id.clone())
         .unwrap_or_default();
+    let preview = display_prompt
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| prompt.clone());
     dispatch_answer_prompt(
         &app,
         &state,
         StreamDispatchRequest {
             session_id: target_session_id,
             request_id,
-            preview_prompt: prompt.clone(),
+            preview_prompt: preview,
             prompt,
             source: source.unwrap_or_else(|| "chat".to_string()),
             ocr_elapsed_ms: None,
             image_jpeg: None,
+            kb_query,
+            allow_long: allow_long.unwrap_or(false),
         },
     )
     .await
@@ -1151,6 +1358,8 @@ async fn solve_dropped_file(
             source: "screen".to_string(),
             ocr_elapsed_ms: prepared.ocr_elapsed_ms,
             image_jpeg: prepared.image_jpeg,
+            kb_query: None,
+            allow_long: true,
         },
     )
     .await
@@ -1636,6 +1845,14 @@ fn register_global_shortcuts(app: &AppHandle) {
         ("CommandOrControl+Shift+S", "snap"),
         ("CommandOrControl+Shift+A", "snip"),
         ("Alt+R", "mic_toggle"),
+        ("Alt+T", "webcam_snap"),
+        ("Alt+Space", "solve_now"),
+        ("Alt+1", "followup_1"),
+        ("Alt+2", "followup_2"),
+        ("Alt+3", "followup_3"),
+        ("Alt+4", "followup_4"),
+        ("Alt+Up", "scroll_up"),
+        ("Alt+Down", "scroll_down"),
         ("CommandOrControl+Shift+C", "chat_focus"),
         ("CommandOrControl+Comma", "settings"),
     ];
@@ -1689,6 +1906,32 @@ fn register_global_shortcuts(app: &AppHandle) {
                 }
                 "mic_toggle" => {
                     let _ = app_handle.emit("hud:shortcut-mic", ());
+                }
+                "webcam_snap" => {
+                    if let Ok(snapped) = state.coordinator.snap_answer_to_webcam(app_handle) {
+                        let _ = app_handle.emit("hud:shortcut-webcam-snap", snapped);
+                    }
+                }
+                "solve_now" => {
+                    let _ = app_handle.emit("hud:shortcut-solve-now", ());
+                }
+                "followup_1" => {
+                    let _ = app_handle.emit("hud:shortcut-followup", 1u8);
+                }
+                "followup_2" => {
+                    let _ = app_handle.emit("hud:shortcut-followup", 2u8);
+                }
+                "followup_3" => {
+                    let _ = app_handle.emit("hud:shortcut-followup", 3u8);
+                }
+                "followup_4" => {
+                    let _ = app_handle.emit("hud:shortcut-followup", 4u8);
+                }
+                "scroll_up" => {
+                    let _ = app_handle.emit_to("answer", "hud:shortcut-scroll", "up");
+                }
+                "scroll_down" => {
+                    let _ = app_handle.emit_to("answer", "hud:shortcut-scroll", "down");
                 }
                 "chat_focus" => {
                     let gap = state.settings.lock().map(|s| s.window_gap_px).unwrap_or(10);
@@ -1746,6 +1989,7 @@ pub fn run() {
             let loaded = load_settings(app.handle());
             let profile = load_profile(app.handle());
             let chats = load_chats(app.handle());
+            let kb = KnowledgeBase::load_or_seed(app.handle());
             let local_data = app
                 .path()
                 .app_local_data_dir()
@@ -1764,6 +2008,7 @@ pub fn run() {
                 settings: Mutex::new(loaded),
                 profile: Mutex::new(profile),
                 chats: Mutex::new(chats),
+                kb: Mutex::new(kb),
                 github_stats_cache: Mutex::new(None),
                 coordinator,
                 pipeline,
@@ -1785,6 +2030,7 @@ pub fn run() {
                     .ensure_startup_surfaces(&startup_handle, &current);
 
                 tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
+                spawn_llm_warmup(st.pipeline.http_client.clone(), &current);
                 let _ = st.updater.check_for_update(&startup_handle, true).await;
             });
             info!("@OpenCluely V2 HUD & Native Core active");
@@ -1822,6 +2068,14 @@ pub fn run() {
             set_pill_banner,
             open_answer_deck,
             close_answer_deck,
+            snap_answer_to_webcam,
+            list_kb_cards,
+            upsert_kb_card,
+            delete_kb_card,
+            import_kb_markdown,
+            reset_kb_presets,
+            search_kb_preview,
+            warmup_ai_connection,
             open_snipper,
             close_snipper,
             toggle_settings_window,

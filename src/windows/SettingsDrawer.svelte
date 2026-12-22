@@ -11,6 +11,7 @@
     Mic,
     Pause,
     Play,
+    Plus,
     Power,
     RefreshCw,
     RotateCcw,
@@ -34,6 +35,9 @@
     AppUpdateState,
     CandidateProfile,
     GitHubRepoStats,
+    KbCard,
+    KbSearchHit,
+    KbSnapshot,
     LlmProviderId,
     LogEntry,
     ModelDownloadProgress,
@@ -49,12 +53,18 @@
     whisperModels: WhisperModelSpec[];
     downloadProgress: ModelDownloadProgress | null;
     profile: CandidateProfile;
+    kbSnapshot?: KbSnapshot;
     githubStats?: GitHubRepoStats | null;
     updateState?: AppUpdateState | null;
     requestedTab?: { tab: 'about'; tick: number } | null;
     logs?: LogEntry[];
     fileDragActive?: boolean;
     dropFeedback?: string | null;
+    onUpsertKbCard?: (card: KbCard) => Promise<void> | void;
+    onDeleteKbCard?: (id: string) => Promise<void> | void;
+    onImportKbMarkdown?: (markdown: string, category: string) => Promise<number>;
+    onResetKbPresets?: () => Promise<void> | void;
+    onTestKbSearch?: (query: string) => Promise<KbSearchHit[]>;
     onSave: (next: AppSettings) => void;
     onSaveKey: (provider: string, key: string) => void;
     onVerifyKey?: (provider: LlmProviderId, key?: string, baseUrl?: string) => Promise<string>;
@@ -83,12 +93,18 @@
     whisperModels,
     downloadProgress,
     profile,
+    kbSnapshot = { cards: [], warning: null },
     githubStats = null,
     updateState = null,
     requestedTab = null,
     logs = [],
     fileDragActive = false,
     dropFeedback = null,
+    onUpsertKbCard,
+    onDeleteKbCard,
+    onImportKbMarkdown,
+    onResetKbPresets,
+    onTestKbSearch,
     onSave,
     onSaveKey,
     onVerifyKey,
@@ -110,7 +126,99 @@
     onQuit,
   }: Props = $props();
 
-  let activeTab = $state<'models' | 'voice' | 'skills' | 'stealth' | 'logs' | 'about'>('models');
+  let activeTab = $state<'models' | 'voice' | 'skills' | 'kb' | 'stealth' | 'logs' | 'about'>('models');
+  let kbFilter = $state('');
+  let kbTestQuery = $state('');
+  let kbTestHits = $state<KbSearchHit[]>([]);
+  let kbStatus = $state<string | null>(null);
+  let kbShowImport = $state(false);
+  let kbImportCategory = $state('个人笔记');
+  let kbImportText = $state('');
+  let kbEditingId = $state<string | null>(null);
+  let kbForm = $state<KbCard>({
+    id: '',
+    category: '测试基础',
+    title: '',
+    keywords: '',
+    quickCue: '',
+    detail: '',
+  });
+  let kbShowEditor = $state(false);
+
+  const filteredKbCards = $derived.by(() => {
+    const q = kbFilter.trim().toLowerCase();
+    if (!q) return kbSnapshot.cards;
+    return kbSnapshot.cards.filter(
+      (c) =>
+        c.title.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        c.keywords.toLowerCase().includes(q) ||
+        c.quickCue.toLowerCase().includes(q)
+    );
+  });
+
+  function startNewKbCard() {
+    kbEditingId = null;
+    kbForm = {
+      id: '',
+      category: '简历项目',
+      title: '',
+      keywords: '',
+      quickCue: '',
+      detail: '',
+    };
+    kbShowEditor = true;
+  }
+
+  function startEditKbCard(card: KbCard) {
+    kbEditingId = card.id;
+    kbForm = { ...card };
+    kbShowEditor = true;
+  }
+
+  async function handleSaveKbCard() {
+    if (!onUpsertKbCard) return;
+    if (!kbForm.title.trim()) {
+      kbStatus = '请先填写卡片标题';
+      return;
+    }
+    try {
+      await onUpsertKbCard({ ...kbForm });
+      kbShowEditor = false;
+      kbEditingId = null;
+      kbStatus = '知识卡片已保存并刷新毫秒检索索引';
+      setTimeout(() => {
+        kbStatus = null;
+      }, 2800);
+    } catch (err) {
+      kbStatus = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  async function handleRunKbTest() {
+    if (!onTestKbSearch) return;
+    const q = kbTestQuery.trim();
+    if (!q) {
+      kbTestHits = [];
+      return;
+    }
+    kbTestHits = await onTestKbSearch(q);
+  }
+
+  async function handleImportKbMd() {
+    if (!onImportKbMarkdown || !kbImportText.trim()) return;
+    try {
+      const added = await onImportKbMarkdown(kbImportText, kbImportCategory.trim() || '导入笔记');
+      kbImportText = '';
+      kbShowImport = false;
+      kbStatus = `成功按标题拆解并导入 ${added} 张知识卡片`;
+      setTimeout(() => {
+        kbStatus = null;
+      }, 3200);
+    } catch (err) {
+      kbStatus = err instanceof Error ? err.message : String(err);
+    }
+  }
   let logFilter = $state<'ALL' | 'ERROR' | 'WARN' | 'INFO'>('ALL');
   let openInfoKey = $state<string | null>(null);
   let resetBanner = $state<string | null>(null);
@@ -375,8 +483,9 @@
         { id: 'models', label: 'AI 模型', icon: Cpu },
         { id: 'voice', label: '语音与识别', icon: Mic },
         { id: 'skills', label: '模式与资料', icon: Keyboard },
+        { id: 'kb', label: '测试知识库', icon: BookOpen },
         { id: 'stealth', label: '隐身与快捷键', icon: ShieldCheck },
-        { id: 'logs', label: '指南与日志', icon: BookOpen },
+        { id: 'logs', label: '指南与日志', icon: Info },
         { id: 'about', label: '关于', icon: Sparkles },
       ] as tab (tab.id)}
         {@const Icon = tab.icon}
@@ -1513,7 +1622,7 @@
             </div>
           </div>
         </div>
-      {:else}
+      {:else if activeTab === 'about'}
         <div class="space-y-3.5">
           <!-- @OpenCluely V2 App Card -->
           <div class="rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-500/12 via-white/[0.02] to-cyan-500/10 p-4 space-y-3">
@@ -1694,6 +1803,268 @@
             <p>
               <strong class="text-slate-200">SmartScreen 提示：</strong>未购买商业代码签名的开源安装包首次运行时，Windows 可能会弹窗拦截，点击<em>“更多信息 → 仍要运行”</em>即可正常安装。
             </p>
+          </div>
+        </div>
+      {:else if activeTab === 'kb'}
+        <div class="space-y-3">
+          <div class="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.05] p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <div class="text-xs font-semibold text-emerald-100">
+                  软件测试本地毫秒级知识库（共 {kbSnapshot.cards.length} 张卡片）
+                </div>
+                <p class="text-[11px] text-slate-300 mt-0.5">
+                  面试官说话中即可 &lt;1ms 亮出记忆锚点，并把命中卡片注入 User Prompt（保持 System Prompt 静态吃满 DeepSeek 缓存）。内置测试术语同音纠偏。
+                </p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.kbEnabled ?? true}
+                    onchange={(e) => {
+                      draft.kbEnabled = e.currentTarget.checked;
+                      onSave(clonePlain(draft));
+                    }}
+                    class="accent-emerald-400 cursor-pointer"
+                  />
+                  <span>启用知识库</span>
+                </label>
+                <button
+                  type="button"
+                  onclick={() => {
+                    draft.answerStyle =
+                      (draft.answerStyle ?? 'compact') === 'flashcard' ? 'compact' : 'flashcard';
+                    onSave(clonePlain(draft));
+                  }}
+                  class="rounded-md border px-2 py-1 text-[10px] font-medium cursor-pointer {(draft.answerStyle ?? 'compact') === 'flashcard'
+                    ? 'bg-amber-500/20 border-amber-400/35 text-amber-200'
+                    : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/15'}"
+                >
+                  排版：{(draft.answerStyle ?? 'compact') === 'flashcard' ? '防扫眼极简闪卡' : '标准一屏口述'}
+                </button>
+              </div>
+            </div>
+
+            {#if kbSnapshot.warning}
+              <div class="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                {kbSnapshot.warning}
+              </div>
+            {/if}
+            {#if kbStatus}
+              <div class="rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] text-emerald-100">
+                {kbStatus}
+              </div>
+            {/if}
+
+            <!-- Live <1ms Hit Tester -->
+            <div class="flex items-center gap-1.5">
+              <input
+                type="text"
+                bind:value={kbTestQuery}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter') void handleRunKbTest();
+                }}
+                placeholder="输入问题或语音同音词测试毫秒命中（例如：派泰斯特 fixture / 买塞阔索引失效）..."
+                class="flex-1 rounded-lg bg-black/40 border border-white/15 px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-emerald-400/50"
+              />
+              <button
+                type="button"
+                onclick={() => void handleRunKbTest()}
+                class="rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/35 px-2.5 py-1.5 text-[11px] font-medium text-emerald-100 cursor-pointer shrink-0"
+              >
+                测试命中
+              </button>
+            </div>
+
+            {#if kbTestHits.length > 0}
+              <div class="space-y-1.5 pt-1">
+                {#each kbTestHits as hit (hit.id)}
+                  <div class="rounded-lg border border-cyan-400/25 bg-cyan-950/35 px-2.5 py-1.5 space-y-0.5">
+                    <div class="flex items-center justify-between gap-2 text-[10px]">
+                      <span class="font-semibold text-cyan-200">[{hit.category}] {hit.title}</span>
+                      <span class="font-mono text-emerald-300 shrink-0">分值 {hit.score.toFixed(1)}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-200">{hit.quickCue}</div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+
+          <!-- Actions Bar -->
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <input
+              type="text"
+              bind:value={kbFilter}
+              placeholder="筛选卡片标题 / 分类 / 关键词..."
+              class="flex-1 min-w-[180px] rounded-lg bg-black/35 border border-white/15 px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-emerald-400/50"
+            />
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onclick={startNewKbCard}
+                class="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 px-2.5 py-1.5 text-[11px] font-medium text-emerald-100 cursor-pointer"
+              >
+                <Plus class="w-3.5 h-3.5" />
+                <span>新建卡片</span>
+              </button>
+              <button
+                type="button"
+                onclick={() => (kbShowImport = !kbShowImport)}
+                class="rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 cursor-pointer"
+              >
+                导入 Markdown
+              </button>
+              {#if onResetKbPresets}
+                <button
+                  type="button"
+                  onclick={async () => {
+                    await onResetKbPresets();
+                    kbStatus = '已恢复软件测试 24 张默认预设卡片';
+                    setTimeout(() => {
+                      kbStatus = null;
+                    }, 3000);
+                  }}
+                  class="rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 px-2 py-1.5 text-[11px] text-slate-300 cursor-pointer"
+                  title="恢复软件测试默认预设卡片"
+                >
+                  恢复默认预设
+                </button>
+              {/if}
+            </div>
+          </div>
+
+          {#if kbShowImport}
+            <div class="rounded-xl border border-cyan-400/25 bg-black/35 p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold text-cyan-200">按 Markdown ## / ### 标题批量导入笔记</span>
+                <input
+                  type="text"
+                  bind:value={kbImportCategory}
+                  placeholder="默认分类（如：简历项目）"
+                  class="w-36 rounded bg-black/40 border border-white/15 px-2 py-1 text-[11px] text-slate-100 outline-none"
+                />
+              </div>
+              <textarea
+                bind:value={kbImportText}
+                rows="5"
+                placeholder="## 项目一：电商接口自动化&#10;负责订单和支付核心链路接口自动化，使用 Pytest + Allure..."
+                class="w-full rounded-lg bg-black/45 border border-white/15 p-2 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-400/50"
+              ></textarea>
+              <div class="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onclick={() => (kbShowImport = false)}
+                  class="rounded-md bg-white/10 px-2.5 py-1 text-[11px] text-slate-300 cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onclick={() => void handleImportKbMd()}
+                  class="rounded-md bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/35 px-3 py-1 text-[11px] font-medium text-cyan-100 cursor-pointer"
+                >
+                  确认导入
+                </button>
+              </div>
+            </div>
+          {/if}
+
+          {#if kbShowEditor}
+            <div class="rounded-xl border border-emerald-400/30 bg-black/40 p-3 space-y-2">
+              <div class="text-[11px] font-semibold text-emerald-200">
+                {kbEditingId ? '编辑知识卡片' : '新建软件测试 / 简历项目卡片'}
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  bind:value={kbForm.category}
+                  placeholder="分类（如：简历项目）"
+                  class="rounded bg-black/45 border border-white/15 px-2 py-1.5 text-[11px] text-slate-100 outline-none"
+                />
+                <input
+                  type="text"
+                  bind:value={kbForm.title}
+                  placeholder="卡片标题"
+                  class="col-span-2 rounded bg-black/45 border border-white/15 px-2 py-1.5 text-[11px] text-slate-100 outline-none"
+                />
+              </div>
+              <input
+                type="text"
+                bind:value={kbForm.keywords}
+                placeholder="触发关键词（逗号分隔，可含语音同音词，如：pytest,派泰斯特,fixture,conftest）"
+                class="w-full rounded bg-black/45 border border-white/15 px-2 py-1.5 text-[11px] text-slate-100 outline-none"
+              />
+              <input
+                type="text"
+                bind:value={kbForm.quickCue}
+                placeholder="1~2 行记忆锚点（说话中 <1ms 立即显示在顶栏）"
+                class="w-full rounded bg-black/45 border border-white/15 px-2 py-1.5 text-[11px] text-slate-100 outline-none"
+              />
+              <textarea
+                bind:value={kbForm.detail}
+                rows="4"
+                placeholder="详细专业要点与个人真实项目数据（命中时注入给 DeepSeek 融合口述）"
+                class="w-full rounded bg-black/45 border border-white/15 p-2 text-[11px] text-slate-100 outline-none"
+              ></textarea>
+              <div class="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onclick={() => (kbShowEditor = false)}
+                  class="rounded-md bg-white/10 px-2.5 py-1 text-[11px] text-slate-300 cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onclick={() => void handleSaveKbCard()}
+                  class="rounded-md bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/35 px-3 py-1 text-[11px] font-medium text-emerald-100 cursor-pointer"
+                >
+                  保存卡片
+                </button>
+              </div>
+            </div>
+          {/if}
+
+          <!-- Card List -->
+          <div class="space-y-1.5">
+            {#each filteredKbCards as card (card.id)}
+              <div class="rounded-xl border border-white/10 bg-white/[0.025] p-2.5 space-y-1">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="rounded bg-emerald-500/15 border border-emerald-400/25 px-1.5 py-0.5 text-[10px] text-emerald-200 shrink-0">
+                        {card.category}
+                      </span>
+                      <span class="text-[12px] font-semibold text-slate-100 break-words">
+                        {card.title}
+                      </span>
+                    </div>
+                    <div class="text-[11px] text-cyan-200/90 mt-1">{card.quickCue}</div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onclick={() => startEditKbCard(card)}
+                      class="rounded bg-white/10 hover:bg-white/20 px-2 py-0.5 text-[10px] text-slate-200 cursor-pointer"
+                    >
+                      编辑
+                    </button>
+                    {#if onDeleteKbCard}
+                      <button
+                        type="button"
+                        onclick={() => void onDeleteKbCard(card.id)}
+                        class="rounded bg-rose-500/15 hover:bg-rose-500/30 p-1 text-rose-200 cursor-pointer"
+                        title="删除卡片"
+                      >
+                        <Trash2 class="w-3 h-3" />
+                      </button>
+                    {/if}
+                  </div>
+                </div>
+              </div>
+            {/each}
           </div>
         </div>
       {/if}

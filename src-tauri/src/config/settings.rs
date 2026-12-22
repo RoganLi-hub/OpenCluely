@@ -62,6 +62,14 @@ fn default_auto_voice_answer() -> bool {
     true
 }
 
+fn default_answer_style() -> String {
+    "compact".to_string()
+}
+
+fn default_kb_enabled() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -77,6 +85,10 @@ pub struct AppSettings {
     pub stt_model: Option<String>,
     #[serde(default = "default_auto_voice_answer")]
     pub auto_voice_answer: bool,
+    #[serde(default = "default_answer_style")]
+    pub answer_style: String,
+    #[serde(default = "default_kb_enabled")]
+    pub kb_enabled: bool,
     pub vad_silence_ms: u32,
     pub ocr_prefer_text_fast_path: bool,
     pub live_watch_enabled: bool,
@@ -105,6 +117,8 @@ impl Default for AppSettings {
             stt_base_url: Some(DEFAULT_CUSTOM_STT_URL.to_string()),
             stt_model: Some(DEFAULT_CUSTOM_STT_MODEL.to_string()),
             auto_voice_answer: default_auto_voice_answer(),
+            answer_style: default_answer_style(),
+            kb_enabled: default_kb_enabled(),
             vad_silence_ms: 1200,
             ocr_prefer_text_fast_path: true,
             live_watch_enabled: false,
@@ -180,6 +194,9 @@ pub fn normalize_loaded_settings(mut settings: AppSettings) -> AppSettings {
     }
     settings.stealth.click_through = false;
     settings.typer_delay_secs = settings.typer_delay_secs.min(15);
+    if settings.answer_style != "compact" && settings.answer_style != "flashcard" {
+        settings.answer_style = default_answer_style();
+    }
     for preset in AppSettings::default().routes {
         if !settings
             .routes

@@ -11,6 +11,10 @@ import type {
   ChatStorePayload,
   GitHubRepoStats,
   HudVisibilitySnapshot,
+  KbCard,
+  KbImportResult,
+  KbSearchHit,
+  KbSnapshot,
   LlmProviderId,
   LogEntry,
   ModelDownloadProgress,
@@ -42,6 +46,8 @@ export const defaultSettings: AppSettings = {
   sttBaseUrl: 'https://api.siliconflow.cn/v1/audio/transcriptions',
   sttModel: 'FunAudioLLM/SenseVoiceSmall',
   autoVoiceAnswer: true,
+  answerStyle: 'compact',
+  kbEnabled: true,
   vadSilenceMs: 1200,
   ocrPreferTextFastPath: true,
   liveWatchEnabled: false,
@@ -113,6 +119,33 @@ export function createHudClient() {
     async closeAnswerDeck(): Promise<void> {
       return invoke('close_answer_deck');
     },
+    async snapAnswerToWebcam(): Promise<boolean> {
+      return invoke<boolean>('snap_answer_to_webcam');
+    },
+    async listKbCards(): Promise<KbSnapshot> {
+      return invoke<KbSnapshot>('list_kb_cards');
+    },
+    async upsertKbCard(card: KbCard): Promise<KbSnapshot> {
+      return invoke<KbSnapshot>('upsert_kb_card', { card });
+    },
+    async deleteKbCard(id: string): Promise<KbSnapshot> {
+      return invoke<KbSnapshot>('delete_kb_card', { id });
+    },
+    async importKbMarkdown(markdown: string, category?: string): Promise<KbImportResult> {
+      return invoke<KbImportResult>('import_kb_markdown', {
+        markdown,
+        category: category ?? null,
+      });
+    },
+    async resetKbPresets(): Promise<KbSnapshot> {
+      return invoke<KbSnapshot>('reset_kb_presets');
+    },
+    async searchKbPreview(query: string, topK = 2): Promise<KbSearchHit[]> {
+      return invoke<KbSearchHit[]>('search_kb_preview', { query, topK });
+    },
+    async warmupAiConnection(): Promise<void> {
+      return invoke('warmup_ai_connection');
+    },
     async openSnipper(): Promise<void> {
       return invoke('open_snipper');
     },
@@ -183,13 +216,17 @@ export function createHudClient() {
     async askAiPrompt(
       prompt: string,
       source: 'chat' | 'voice' = 'chat',
-      requestId?: string
+      requestId?: string,
+      options?: { displayPrompt?: string; kbQuery?: string; allowLong?: boolean }
     ): Promise<void> {
       const id = requestId ?? crypto.randomUUID();
       return invoke('ask_ai_prompt', {
         requestId: id,
         prompt,
         source,
+        displayPrompt: options?.displayPrompt ?? null,
+        kbQuery: options?.kbQuery ?? null,
+        allowLong: options?.allowLong ?? false,
       });
     },
     async solveDroppedFile(path: string): Promise<void> {
@@ -312,6 +349,21 @@ export function createHudClient() {
     },
     onShortcutMic(cb: () => void) {
       return listen('hud:shortcut-mic', () => cb());
+    },
+    onShortcutWebcamSnap(cb: (snapped: boolean) => void) {
+      return listen<boolean>('hud:shortcut-webcam-snap', (e) => cb(e.payload));
+    },
+    onShortcutSolveNow(cb: () => void) {
+      return listen('hud:shortcut-solve-now', () => cb());
+    },
+    onShortcutFollowup(cb: (slot: number) => void) {
+      return listen<number>('hud:shortcut-followup', (e) => cb(e.payload));
+    },
+    onShortcutScroll(cb: (direction: 'up' | 'down') => void) {
+      return listen<'up' | 'down'>('hud:shortcut-scroll', (e) => cb(e.payload));
+    },
+    onKbUpdated(cb: (snapshot: KbSnapshot) => void) {
+      return listen<KbSnapshot>('hud:kb-updated', (e) => cb(e.payload));
     },
     onPanicWipe(cb: () => void) {
       return listen('hud:panic-wipe', () => cb());

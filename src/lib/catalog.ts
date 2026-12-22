@@ -141,11 +141,15 @@ export interface ShortcutMeta {
 }
 
 export const GLOBAL_SHORTCUTS: readonly ShortcutMeta[] = [
+  { keys: 'Alt+R', action: '开始 / 停止语音监听' },
+  { keys: 'Alt+Space', action: '抢跑秒答（不等停顿，立即解答当前语音）' },
+  { keys: 'Alt+T', action: '贴齐摄像头窄栏 / 恢复标准宽栏' },
+  { keys: 'Alt+1 / 2 / 3 / 4', action: '一键追问：更简短 / 深挖原理 / 用例·项目 / 极简代码' },
+  { keys: 'Alt+↑ / ↓', action: '零鼠标遥控上下滚动回答区' },
   { keys: 'Ctrl+Shift+S', action: '全屏截屏并解答' },
   { keys: 'Ctrl+Shift+A', action: '框选区域并解答' },
   { keys: 'Ctrl+Shift+V', action: '显示 / 隐藏 OpenCluely' },
   { keys: 'Alt+A', action: '切换鼠标穿透模式' },
-  { keys: 'Alt+R', action: '开始 / 停止语音监听' },
   { keys: 'Ctrl+Shift+C', action: '打开回答与对话面板' },
   { keys: 'Ctrl+,', action: '打开 / 关闭偏好设置' },
   { keys: 'Ctrl+Alt+Q', action: '紧急隐藏并清空会话' },

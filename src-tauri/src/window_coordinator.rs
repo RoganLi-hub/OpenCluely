@@ -434,7 +434,7 @@ impl WindowCoordinator {
             Ok(sz) => {
                 let logical_w = f64::from(sz.width) / answer_scale.max(0.5);
                 let logical_h = f64::from(sz.height) / answer_scale.max(0.5);
-                if logical_w >= 520.0 && logical_h >= 280.0 {
+                if logical_w >= 380.0 && logical_h >= 240.0 {
                     (
                         (logical_w * scale).round() as i32,
                         (logical_h * scale).round() as i32,
@@ -479,6 +479,70 @@ impl WindowCoordinator {
         }
         self.emit_visibility(app);
         Ok(())
+    }
+
+    /// Toggles the Answer Deck between a narrow anti-saccade column flush under the top-center
+    /// webcam (440x420 logical DIP) and the standard wide layout (760x480 logical DIP).
+    pub fn snap_answer_to_webcam(&self, app: &AppHandle) -> Result<bool, String> {
+        let answer = app
+            .get_webview_window("answer")
+            .ok_or_else(|| "answer window unavailable".to_string())?;
+        let pill = app.get_webview_window("pill");
+        let scale = pill
+            .as_ref()
+            .and_then(|p| p.scale_factor().ok())
+            .or_else(|| answer.scale_factor().ok())
+            .unwrap_or(1.0)
+            .max(0.5);
+        let answer_scale = answer.scale_factor().unwrap_or(scale).max(0.5);
+
+        let is_currently_narrow = self.snapshot().answer_open
+            && answer
+                .outer_size()
+                .ok()
+                .is_some_and(|sz| f64::from(sz.width) / answer_scale <= 470.0);
+
+        let (logical_w, logical_h, snapped) = if is_currently_narrow {
+            (760.0, 480.0, false)
+        } else {
+            (440.0, 420.0, true)
+        };
+
+        let mut target_w = (logical_w * scale).round() as i32;
+        let mut target_h = (logical_h * scale).round() as i32;
+
+        let monitor = pill
+            .as_ref()
+            .and_then(|p| p.current_monitor().ok().flatten())
+            .or_else(|| answer.current_monitor().ok().flatten())
+            .or_else(|| answer.primary_monitor().ok().flatten());
+
+        let (target_x, target_y) = if let Some(mon) = monitor {
+            let mon_pos = mon.position();
+            let mon_w = mon.size().width as i32;
+            let mon_h = mon.size().height as i32;
+            target_w = target_w.min((mon_w - 24).max(380));
+            target_h = target_h.min((mon_h - 90).max(240));
+            let top_offset = (f64::from(TOP_MARGIN_LOGICAL + PILL_HEIGHT_COLLAPSED + 6) * scale)
+                .round() as i32;
+            let x = mon_pos.x + (mon_w - target_w) / 2;
+            let y = (mon_pos.y + top_offset).min(mon_pos.y + (mon_h - target_h).max(0));
+            (x, y)
+        } else {
+            (100, 70)
+        };
+
+        let focus_allowed = self.state.lock().map(|g| g.focus_unlocked).unwrap_or(false);
+        set_focusable_flag(&answer, focus_allowed);
+        set_rect_no_activate(&answer, target_x, target_y, target_w, target_h)?;
+        show_no_activate(&answer, true)?;
+
+        if let Ok(mut guard) = self.state.lock() {
+            guard.answer_open = true;
+            guard.hud_visible = true;
+        }
+        self.emit_visibility(app);
+        Ok(snapped)
     }
 
     pub fn close_answer_deck(&self, app: &AppHandle) -> Result<(), String> {

@@ -20,6 +20,37 @@ export type SttEngineMode =
 
 export type WhisperModelId = 'base.en.q5_1' | 'small.q5_0' | 'large-v3-turbo-q5_0';
 
+export type AnswerStyle = 'compact' | 'flashcard';
+
+export interface KbCard {
+  id: string;
+  category: string;
+  title: string;
+  keywords: string;
+  quickCue: string;
+  detail: string;
+}
+
+export interface KbSearchHit {
+  id: string;
+  category: string;
+  title: string;
+  quickCue: string;
+  detail: string;
+  score: number;
+  keywordHits: number;
+}
+
+export interface KbSnapshot {
+  cards: KbCard[];
+  warning?: string | null;
+}
+
+export interface KbImportResult {
+  added: number;
+  snapshot: KbSnapshot;
+}
+
 export interface StealthConfig {
   excludeFromCapture: boolean;
   nonActivating: boolean;
@@ -81,6 +112,7 @@ export interface AnswerEntry {
   model?: string;
   latencyMs?: number;
   ocrElapsedMs?: number;
+  kbHits?: KbSearchHit[];
   content: string;
   streaming: boolean;
   error?: string;
@@ -172,6 +204,7 @@ export interface AnswerInitPayload {
   source: 'screen' | 'snip' | 'voice' | 'chat';
   skillId: string;
   ocrElapsedMs?: number;
+  kbHits?: KbSearchHit[];
 }
 
 export interface TyperStatusPayload {
@@ -213,6 +246,8 @@ export interface AppSettings {
   sttBaseUrl?: string;
   sttModel?: string;
   autoVoiceAnswer?: boolean;
+  answerStyle?: AnswerStyle;
+  kbEnabled?: boolean;
   vadSilenceMs: number;
   ocrPreferTextFastPath: boolean;
   liveWatchEnabled: boolean;

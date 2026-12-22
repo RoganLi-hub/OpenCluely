@@ -13,10 +13,11 @@
   import {
     EARLY_SUPERSEDE_MAX_CHARS,
     EARLY_SUPERSEDE_WINDOW_MS,
-    INCOMPLETE_SENTENCE_DELAY_MS,
+    PENDING_CONTEXT_TTL_MS,
+    classifyInterviewerTurn,
+    computeAutoFlushDelayMs,
     isBackchannelOrFiller,
     isPureLeadInWithoutTopic,
-    looksIncompleteSentence,
     mergeSpeechFragments,
   } from './lib/voiceTurn';
   import { checkAiReadiness, checkVoiceReadiness } from './lib/readiness';
@@ -29,6 +30,9 @@
     ChatSession,
     GitHubRepoStats,
     HudWindowLabel,
+    KbCard,
+    KbSearchHit,
+    KbSnapshot,
     LogEntry,
     ModelDownloadProgress,
     StealthStatus,
@@ -97,12 +101,20 @@
   let panicWipeTick = $state(0);
   let githubStats = $state<GitHubRepoStats | null>(null);
   let liveTranscript = $state<TranscriptLine | null>(null);
+  let liveKbHits = $state<KbSearchHit[]>([]);
+  let webcamSnapped = $state(false);
+  let scrollCommand = $state<{ dir: 'up' | 'down'; tick: number } | null>(null);
+  let kbSnapshot = $state<KbSnapshot>({ cards: [], warning: null });
   let audioLevel = $state(0);
   let lastAutoSolvedId = '';
-  let incompleteBuffer = '';
-  let incompleteCount = 0;
-  let incompleteTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingContext = '';
+  let pendingContextTs = 0;
+  let autoQuestionBuf = '';
+  let autoQuestionParts = 0;
+  let autoFlushTimer: ReturnType<typeof setTimeout> | null = null;
   let lastAutoVoice: { requestId: string; prompt: string; ts: number } | null = null;
+  let lastLiveKbTs = 0;
+  let lastLiveKbQuery = '';
   let fileDragActive = $state(false);
   let dropFeedback = $state<string | null>(null);
   let collapsePopoversTick = $state(0);
@@ -277,28 +289,63 @@
     }
   }
 
+  function isPlaceholderTranscript(text: string): boolean {
+    return (
+      !text.trim() ||
+      text.startsWith('正在接收语音') ||
+      text.startsWith('正在转写语音') ||
+      text.startsWith('正在识别')
+    );
+  }
+
   function clearVoiceTurnBuffers(resetLastAuto = false) {
-    if (incompleteTimer) {
-      clearTimeout(incompleteTimer);
-      incompleteTimer = null;
+    if (autoFlushTimer) {
+      clearTimeout(autoFlushTimer);
+      autoFlushTimer = null;
     }
-    incompleteBuffer = '';
-    incompleteCount = 0;
+    pendingContext = '';
+    pendingContextTs = 0;
+    autoQuestionBuf = '';
+    autoQuestionParts = 0;
     if (resetLastAuto) {
       lastAutoVoice = null;
     }
   }
 
-  async function submitAutoVoiceQuestion(rawText: string) {
+  async function refreshLiveKbPreview(rawText: string, force = false) {
+    if (surface !== 'answer') return;
+    if (settings.kbEnabled === false) {
+      liveKbHits = [];
+      return;
+    }
+    const q = rawText.trim();
+    if (isPlaceholderTranscript(q) || q.length < 2) return;
+    const now = Date.now();
+    if (!force && (q === lastLiveKbQuery || now - lastLiveKbTs < 220)) return;
+    lastLiveKbTs = now;
+    lastLiveKbQuery = q;
+    try {
+      const hits = await hud.searchKbPreview(q, 2);
+      if (hits.length > 0 || force) {
+        liveKbHits = hits;
+      }
+    } catch {
+      // Ignore outside native Tauri context
+    }
+  }
+
+  async function submitAutoVoiceQuestion(rawText: string, forceManual = false) {
     const cleaned = rawText.trim();
-    if (!cleaned || isBackchannelOrFiller(cleaned)) return;
-    if (!listening || !(settings.autoVoiceAnswer ?? true) || !aiReadiness.ready) return;
+    if (!cleaned) return;
+    if (!forceManual && isBackchannelOrFiller(cleaned)) return;
+    if (!aiReadiness.ready) return;
+    if (!forceManual && (!listening || !(settings.autoVoiceAnswer ?? true))) return;
 
     const now = Date.now();
     let finalPrompt = cleaned;
     const prev = lastAutoVoice;
 
-    if (prev && now - prev.ts <= EARLY_SUPERSEDE_WINDOW_MS) {
+    if (!forceManual && prev && now - prev.ts <= EARLY_SUPERSEDE_WINDOW_MS) {
       try {
         const superseded = await hud.trySupersedeEarlyStream(
           prev.requestId,
@@ -315,7 +362,10 @@
     const requestId = crypto.randomUUID();
     lastAutoVoice = { requestId, prompt: finalPrompt, ts: Date.now() };
     try {
-      await hud.askAiPrompt(finalPrompt, 'voice', requestId);
+      await hud.askAiPrompt(finalPrompt, 'voice', requestId, {
+        displayPrompt: finalPrompt,
+        kbQuery: finalPrompt,
+      });
     } catch (err) {
       if (lastAutoVoice?.requestId === requestId) {
         lastAutoVoice = null;
@@ -327,9 +377,90 @@
     }
   }
 
+  function resolveBaseQuestion(): string {
+    const raw =
+      entries[entries.length - 1]?.prompt?.trim() || lastAutoVoice?.prompt?.trim() || '';
+    return raw.replace(/^\[(?:更简短|深挖原理|用例·项目|极简代码)\]\s*/, '').trim();
+  }
+
+  async function triggerQuickFollowup(slot: 1 | 2 | 3 | 4) {
+    const baseQ = resolveBaseQuestion();
+    if (!baseQ) {
+      showDropFeedback('请先解答一个问题后再使用一键追问 (Alt+1~4)');
+      return;
+    }
+    const topic = `【${baseQ}】`;
+    let prompt = '';
+    let displayPrompt = '';
+    let allowLong = false;
+
+    if (slot === 1) {
+      displayPrompt = `[更简短] ${baseQ}`;
+      prompt =
+        `把针对${topic}的回答压成 10 秒防扫眼极简版（≤95字）：\n` +
+        '### 先开口\n1 句自然口语结论（≤20字）。\n' +
+        '### 核心要点\n- 严格 3 条 **4~8字核心锚点** + 极短短语（每条 ≤12字，一眼扫完就能脱稿）。\n' +
+        '不要写防追问。';
+    } else if (slot === 2) {
+      displayPrompt = `[深挖原理] ${baseQ}`;
+      allowLong = true;
+      prompt =
+        `面试官继续深挖${topic}。严禁重复刚才已经讲过的表层结论！请直接下潜一层，从「底层机制/源码或协议细节」「并发或极端边界踩坑」「线上定位与工程权衡」给出 260~360 字自然口述补充（仍保持 **核心锚点**：口语精讲 结构，不要写防追问）。`;
+    } else if (slot === 3) {
+      displayPrompt = `[用例·项目] ${baseQ}`;
+      allowLong = true;
+      prompt =
+        `针对${topic}，请按软件测试实战视角补充：若偏功能/场景题，直接按「正常流 / 边界异常 / 接口数据一致性 / 安全与性能」列出 4~5 条高含金量测试点；若偏技术或项目题，按「测试痛点 → 排查/落地做法 → 沉淀效果」给一个 35 秒自然口述案例（不要写防追问）。`;
+    } else {
+      displayPrompt = `[极简代码] ${baseQ}`;
+      allowLong = true;
+      prompt =
+        `针对${topic}，给出面试现场可直接手写运行的最核心极简代码（优先用当前编程语言或 SQL，仅在关键行加简短注释），在 ### 先开口 用 1 句说清思路与时间/空间复杂度，末尾补 2 个高频边界测试用例（不要写防追问）。`;
+    }
+
+    try {
+      await hud.askAiPrompt(prompt, 'chat', undefined, {
+        displayPrompt,
+        kbQuery: baseQ,
+        allowLong,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showDropFeedback(msg);
+    }
+  }
+
+  function triggerSolveNowFromPill() {
+    if (surface !== 'pill') return;
+    if (autoFlushTimer) {
+      clearTimeout(autoFlushTimer);
+      autoFlushTimer = null;
+    }
+    let text = autoQuestionBuf;
+    if (pendingContext && !text.includes(pendingContext)) {
+      text = mergeSpeechFragments(pendingContext, text);
+    }
+    if (
+      liveTranscript &&
+      !isPlaceholderTranscript(liveTranscript.text) &&
+      !text.includes(liveTranscript.text.trim())
+    ) {
+      text = mergeSpeechFragments(text, liveTranscript.text);
+    }
+    clearVoiceTurnBuffers(false);
+    if (!text.trim()) {
+      showDropFeedback('当前暂无可抢答的语音字幕，请先按 Alt+R 开启监听');
+      return;
+    }
+    void submitAutoVoiceQuestion(text, true);
+  }
+
   async function handleAskAiPrompt(prompt: string, source: 'chat' | 'voice') {
     try {
-      await hud.askAiPrompt(prompt, source);
+      await hud.askAiPrompt(prompt, source, undefined, {
+        displayPrompt: prompt,
+        kbQuery: prompt,
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       showDropFeedback(msg);
@@ -416,6 +547,8 @@
         listening = nextListening;
         if (!nextListening) {
           audioLevel = 0;
+          liveKbHits = [];
+          lastLiveKbQuery = '';
           clearVoiceTurnBuffers(true);
         }
       }),
@@ -473,6 +606,7 @@
         activeChatId = next.activeChatId;
         activeIndex = next.activeIndex;
         answerOpen = true;
+        liveKbHits = [];
       }),
       hud.onAnswerDelta((delta) => {
         applyDelta(delta);
@@ -491,6 +625,9 @@
       }),
       hud.onTranscriptLine((line) => {
         liveTranscript = line;
+        if (surface === 'answer' && !isPlaceholderTranscript(line.text)) {
+          void refreshLiveKbPreview(line.text, line.isFinal);
+        }
         if (
           surface === 'pill' &&
           line.isFinal &&
@@ -503,45 +640,67 @@
           const cleaned = line.text.trim();
           if (!cleaned) return;
 
-          if (!incompleteBuffer && isBackchannelOrFiller(cleaned)) {
+          const now = Date.now();
+          if (pendingContext && now - pendingContextTs > PENDING_CONTEXT_TTL_MS) {
+            pendingContext = '';
+            pendingContextTs = 0;
+          }
+
+          const intent = classifyInterviewerTurn(cleaned);
+          if (intent === 'ignore_noise') {
             return;
           }
 
-          if (incompleteTimer) {
-            clearTimeout(incompleteTimer);
-            incompleteTimer = null;
-          }
-          const combined = incompleteBuffer
-            ? mergeSpeechFragments(incompleteBuffer, cleaned)
-            : cleaned;
-          const nextCount = incompleteCount + 1;
-
-          if (isBackchannelOrFiller(combined)) {
-            clearVoiceTurnBuffers(false);
-            return;
-          }
-
-          if (looksIncompleteSentence(combined) && nextCount < 3) {
-            incompleteBuffer = combined;
-            incompleteCount = nextCount;
-            incompleteTimer = setTimeout(() => {
-              const flushed = incompleteBuffer;
-              clearVoiceTurnBuffers(false);
-              if (
-                flushed &&
-                !isBackchannelOrFiller(flushed) &&
-                !isPureLeadInWithoutTopic(flushed)
-              ) {
-                void submitAutoVoiceQuestion(flushed);
+          if (intent === 'context_lead_in') {
+            if (autoQuestionBuf) {
+              if (autoFlushTimer) {
+                clearTimeout(autoFlushTimer);
+                autoFlushTimer = null;
               }
-            }, INCOMPLETE_SENTENCE_DELAY_MS);
+              autoQuestionBuf = mergeSpeechFragments(autoQuestionBuf, cleaned);
+              autoQuestionParts += 1;
+              const waitMs = autoQuestionParts >= 3 ? 250 : 750;
+              autoFlushTimer = setTimeout(() => {
+                const flushed = autoQuestionBuf;
+                clearVoiceTurnBuffers(false);
+                if (flushed && !isPureLeadInWithoutTopic(flushed)) {
+                  void submitAutoVoiceQuestion(flushed);
+                }
+              }, waitMs);
+            } else {
+              pendingContext = pendingContext
+                ? mergeSpeechFragments(pendingContext, cleaned)
+                : cleaned;
+              pendingContextTs = now;
+            }
             return;
           }
 
-          clearVoiceTurnBuffers(false);
-          if (!isPureLeadInWithoutTopic(combined)) {
-            void submitAutoVoiceQuestion(combined);
+          // Actionable interviewer question: attach fresh lead-in context and use smart tiered debounce.
+          if (autoFlushTimer) {
+            clearTimeout(autoFlushTimer);
+            autoFlushTimer = null;
           }
+          if (!autoQuestionBuf) {
+            autoQuestionBuf = pendingContext
+              ? mergeSpeechFragments(pendingContext, cleaned)
+              : cleaned;
+            pendingContext = '';
+            pendingContextTs = 0;
+            autoQuestionParts = 1;
+          } else {
+            autoQuestionBuf = mergeSpeechFragments(autoQuestionBuf, cleaned);
+            autoQuestionParts += 1;
+          }
+
+          const waitMs = computeAutoFlushDelayMs(autoQuestionBuf, cleaned, autoQuestionParts);
+          autoFlushTimer = setTimeout(() => {
+            const flushed = autoQuestionBuf;
+            clearVoiceTurnBuffers(false);
+            if (flushed && !isPureLeadInWithoutTopic(flushed)) {
+              void submitAutoVoiceQuestion(flushed);
+            }
+          }, waitMs);
         }
       }),
       hud.onShortcutSnap(() => {
@@ -554,8 +713,31 @@
           void toggleMicListening();
         }
       }),
+      hud.onShortcutWebcamSnap((snapped) => {
+        webcamSnapped = snapped;
+      }),
+      hud.onShortcutSolveNow(() => {
+        if (surface === 'pill') {
+          triggerSolveNowFromPill();
+        }
+      }),
+      hud.onShortcutFollowup((slot) => {
+        if (surface === 'pill' && (slot === 1 || slot === 2 || slot === 3 || slot === 4)) {
+          void triggerQuickFollowup(slot);
+        }
+      }),
+      hud.onShortcutScroll((dir) => {
+        if (surface === 'answer') {
+          scrollCommand = { dir, tick: (scrollCommand?.tick ?? 0) + 1 };
+        }
+      }),
+      hud.onKbUpdated((snap) => {
+        kbSnapshot = snap;
+      }),
       hud.onPanicWipe(() => {
         liveTranscript = null;
+        liveKbHits = [];
+        lastLiveKbQuery = '';
         listening = false;
         audioLevel = 0;
         clearVoiceTurnBuffers(true);
@@ -625,6 +807,7 @@
         if (surface === 'settings') {
           profile = await hud.getCandidateProfile();
           appLogs = await hud.getAppLogs();
+          kbSnapshot = await hud.listKbCards();
         }
         if (surface === 'settings' || surface === 'onboarding') {
           void hud.getGitHubStats().then((stats) => {
@@ -757,6 +940,9 @@
     {entries}
     {activeIndex}
     {liveTranscript}
+    {liveKbHits}
+    {webcamSnapped}
+    {scrollCommand}
     {listening}
     {voiceBlockedReason}
     {aiBlockedReason}
@@ -774,6 +960,16 @@
     onChangeIndex={(idx) => (activeIndex = idx)}
     onSubmitFollowUp={(prompt) => void handleAskAiPrompt(prompt, 'chat')}
     onSolveTranscript={(text) => void handleAskAiPrompt(text, 'voice')}
+    onQuickFollowup={(slot) => void triggerQuickFollowup(slot)}
+    onSnapToWebcam={() =>
+      void hud.snapAnswerToWebcam().then((snapped) => {
+        webcamSnapped = snapped;
+      })}
+    onToggleAnswerStyle={() =>
+      void saveSettings({
+        ...settings,
+        answerStyle: (settings.answerStyle ?? 'compact') === 'flashcard' ? 'compact' : 'flashcard',
+      })}
     onToggleAutoAnswer={() =>
       void saveSettings({ ...settings, autoVoiceAnswer: !(settings.autoVoiceAnswer ?? true) })}
     onToggleMic={() => void toggleMicListening()}
@@ -811,12 +1007,28 @@
     {whisperModels}
     {downloadProgress}
     {profile}
+    {kbSnapshot}
     {githubStats}
     {updateState}
     requestedTab={requestedSettingsTab}
     logs={appLogs}
     {fileDragActive}
     {dropFeedback}
+    onUpsertKbCard={async (card: KbCard) => {
+      kbSnapshot = await hud.upsertKbCard(card);
+    }}
+    onDeleteKbCard={async (id: string) => {
+      kbSnapshot = await hud.deleteKbCard(id);
+    }}
+    onImportKbMarkdown={async (markdown: string, category: string) => {
+      const res = await hud.importKbMarkdown(markdown, category);
+      kbSnapshot = res.snapshot;
+      return res.added;
+    }}
+    onResetKbPresets={async () => {
+      kbSnapshot = await hud.resetKbPresets();
+    }}
+    onTestKbSearch={(query: string) => hud.searchKbPreview(query, 5)}
     onCheckForUpdate={() => void hud.checkForUpdate().then((st) => (updateState = st)).catch(() => {})}
     onInstallUpdate={() => void hud.installAppUpdate().then((st) => (updateState = st)).catch(() => {})}
     onCancelUpdate={() => void hud.cancelAppUpdate().then((st) => (updateState = st)).catch(() => {})}
