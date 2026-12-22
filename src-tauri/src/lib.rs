@@ -15,7 +15,8 @@ use ai::router::{StreamDelta, ai_routes_readiness_error, run_with_failover};
 use config::chats::{ChatSession, ChatStore, StoredAnswerEntry, load_chats, now_ms, save_chats};
 use config::secrets;
 use config::settings::{
-    AppSettings, AudioSourceMode, LlmProviderId, WhisperModelId, load_settings, save_settings,
+    AppSettings, AudioSourceMode, LlmProviderId, SttEngineMode, WhisperModelId, load_settings,
+    save_settings,
 };
 use knowledge_base::{KbCard, KbImportResult, KbSearchHit, KbSnapshot, KnowledgeBase};
 use logger::LogEntry;
@@ -520,6 +521,31 @@ fn spawn_llm_warmup(http: reqwest::Client, settings: &AppSettings) {
         LlmProviderId::Anthropic => Some("https://api.anthropic.com".to_string()),
     };
     if let Some(url) = target_url {
+        let http_llm = http.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = http_llm
+                .head(&url)
+                .timeout(std::time::Duration::from_secs(4))
+                .send()
+                .await;
+        });
+    }
+
+    let stt_url = match settings.stt_engine {
+        SttEngineMode::CustomStt => {
+            let custom = settings
+                .stt_base_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+                .unwrap_or("https://api.siliconflow.cn");
+            Some(custom.trim_end_matches('/').to_string())
+        }
+        SttEngineMode::GroqWhisper => Some("https://api.groq.com".to_string()),
+        SttEngineMode::Deepgram => Some("https://api.deepgram.com".to_string()),
+        _ => None,
+    };
+    if let Some(url) = stt_url {
         tauri::async_runtime::spawn(async move {
             let _ = http
                 .head(&url)

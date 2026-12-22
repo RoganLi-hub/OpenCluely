@@ -766,21 +766,21 @@ export function classifyInterviewerTurn(text: string): TurnIntent {
 }
 
 /**
- * Smart tiered auto-flush delay: fast 380ms for crisp complete questions, 850ms for short questions,
- * and 250ms once 3+ fragments have already accumulated.
+ * Smart tiered auto-flush delay: fast 220ms for crisp complete questions (including `。`/`？`),
+ * 650ms for short/unpunctuated fragments, and 220ms once 3+ fragments have already accumulated.
  */
 export function computeAutoFlushDelayMs(
   combinedText: string,
   latestFragment: string,
   partsCount: number
 ): number {
-  if (partsCount >= 3) return 250;
+  if (partsCount >= 3) return 220;
   const trimmed = latestFragment.trim();
   const coreChars = stripVoicePunctuation(combinedText).length;
-  const endsQmark = /[?？]$/.test(trimmed);
+  const endsTerminal = /[?？。!！]$/.test(trimmed);
   const isCrispComplete =
-    !looksIncompleteSentence(trimmed) && ((endsQmark && coreChars >= 9) || coreChars >= 18);
-  return isCrispComplete ? 380 : 850;
+    !looksIncompleteSentence(trimmed) && ((endsTerminal && coreChars >= 8) || coreChars >= 16);
+  return isCrispComplete ? 220 : 650;
 }
 
 /**

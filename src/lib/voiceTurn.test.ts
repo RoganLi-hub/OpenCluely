@@ -58,9 +58,10 @@ describe('voiceTurn 3-tier interviewer speech classifier & buffering', () => {
   it('does not unnecessarily delay complete questions and uses crisp tiered debounce', () => {
     expect(looksIncompleteSentence('Python 里的装饰器是什么？')).toBe(false);
     expect(looksIncompleteSentence('Python 的列表和元组有什么区别')).toBe(false);
-    expect(computeAutoFlushDelayMs('Python 里的装饰器是什么？', 'Python 里的装饰器是什么？', 1)).toBe(380);
-    expect(computeAutoFlushDelayMs('说说等价类', '说说等价类', 1)).toBe(850);
-    expect(computeAutoFlushDelayMs('a b c', 'c', 3)).toBe(250);
+    expect(computeAutoFlushDelayMs('Python 里的装饰器是什么？', 'Python 里的装饰器是什么？', 1)).toBe(220);
+    expect(computeAutoFlushDelayMs('请做一个简短的个人自我介绍。', '请做一个简短的个人自我介绍。', 1)).toBe(220);
+    expect(computeAutoFlushDelayMs('说说等价类', '说说等价类', 1)).toBe(650);
+    expect(computeAutoFlushDelayMs('a b c', 'c', 3)).toBe(220);
   });
 
   it('detects coding & SQL prompts accurately', () => {

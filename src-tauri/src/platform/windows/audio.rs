@@ -209,10 +209,13 @@ fn run_wasapi_loop(
     );
 
     let mut queue = VecDeque::<u8>::with_capacity(16_384);
+    let mut last_packet_at = std::time::Instant::now();
+    let mut had_real_audio = false;
+    let mut trailing_silence_ms: u64 = 0;
     while !stop.load(Ordering::Acquire) {
-        // A timeout is normal (loopback sends no events while nothing plays), but a lost device
-        // also sends none, so check the stream after every wake-up, timeout or not.
-        let _ = event_handle.wait_for_event(250);
+        // Loopback emits zero events once Windows playback stops. Use a crisp 40ms wait so
+        // we can feed real-time trailing silence frames to VAD without stalling end-of-turn.
+        let _ = event_handle.wait_for_event(40);
         if let Err(err) = read_waiting_packets(
             || {
                 capture_client
@@ -240,11 +243,30 @@ fn run_wasapi_loop(
                 active_rate,
             );
             if !samples.is_empty() {
+                had_real_audio = true;
+                trailing_silence_ms = 0;
+                last_packet_at = std::time::Instant::now();
                 let _ = tx.send(AudioChunk {
                     source,
                     sample_rate: TARGET_SAMPLE_RATE as u32,
                     samples,
                 });
+            }
+        } else if source == AudioSourceKind::Loopback
+            && had_real_audio
+            && trailing_silence_ms < 4_500
+        {
+            let elapsed_ms = last_packet_at.elapsed().as_millis() as u64;
+            if elapsed_ms >= 32 {
+                let chunk_ms = elapsed_ms.min(160);
+                let silence_samples = ((chunk_ms as usize) * TARGET_SAMPLE_RATE) / 1000;
+                let _ = tx.send(AudioChunk {
+                    source,
+                    sample_rate: TARGET_SAMPLE_RATE as u32,
+                    samples: vec![0.0f32; silence_samples],
+                });
+                trailing_silence_ms = trailing_silence_ms.saturating_add(chunk_ms);
+                last_packet_at = std::time::Instant::now();
             }
         }
     }
