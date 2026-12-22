@@ -1054,7 +1054,6 @@
     {profile}
     {kbSnapshot}
     {mockSnapshot}
-    {listening}
     mockMicActive={listening && mockActive}
     liveLoopbackActive={listening && !mockActive}
     {liveTranscript}

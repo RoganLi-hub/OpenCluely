@@ -63,7 +63,6 @@
     profile: CandidateProfile;
     kbSnapshot?: KbSnapshot;
     mockSnapshot?: MockSnapshot;
-    listening?: boolean;
     mockMicActive?: boolean;
     liveLoopbackActive?: boolean;
     liveTranscript?: TranscriptLine | null;
@@ -137,7 +136,6 @@
       bank: { name: '软件测试高频真题库', jobDescription: '', questions: [] },
       practiceHistory: [],
     },
-    listening = false,
     mockMicActive = false,
     liveLoopbackActive = false,
     liveTranscript = null,
