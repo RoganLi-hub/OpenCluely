@@ -1055,6 +1055,8 @@
     {kbSnapshot}
     {mockSnapshot}
     {listening}
+    mockMicActive={listening && mockActive}
+    liveLoopbackActive={listening && !mockActive}
     {liveTranscript}
     {mockStreamDelta}
     {githubStats}
@@ -1080,15 +1082,19 @@
     onTestKbSearch={(query: string) => hud.searchKbPreview(query, 5)}
     onMockTabChange={(active: boolean) => {
       if (!bootLoaded) return;
-      const wasMock = mockActive;
-      void hud.setMockModeActive(active);
-      if (!active && wasMock && listening) {
-        void hud.stopListening();
+      if (!active) {
+        void hud.stopMockSpeech().catch(() => {});
+        if (mockActive) {
+          void hud.setMockModeActive(false);
+          if (listening) {
+            void hud.stopListening();
+          }
+        }
       }
     }}
     onToggleMockMic={async () => {
       try {
-        if (listening) {
+        if (listening && mockActive) {
           await hud.stopListening();
         } else {
           await hud.startMockMicListening();
@@ -1098,6 +1104,11 @@
         showDropFeedback(msg);
       }
     }}
+    onStartMockLoopbackTest={async () => {
+      await hud.startMockLoopbackTest();
+    }}
+    onSpeakMockQuestion={(text: string, rate: number) => hud.speakMockQuestion(text, rate)}
+    onStopMockSpeech={() => hud.stopMockSpeech()}
     onGradeMockAnswer={(params) => hud.gradeMockAnswer(params)}
     onGenerateMockFollowup={(params) => hud.generateMockFollowup(params)}
     onSaveMockPractice={async (entry: MockPracticeEntry) => {

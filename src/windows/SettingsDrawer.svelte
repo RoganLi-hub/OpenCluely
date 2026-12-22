@@ -64,6 +64,8 @@
     kbSnapshot?: KbSnapshot;
     mockSnapshot?: MockSnapshot;
     listening?: boolean;
+    mockMicActive?: boolean;
+    liveLoopbackActive?: boolean;
     liveTranscript?: TranscriptLine | null;
     mockStreamDelta?: StreamDelta | null;
     githubStats?: GitHubRepoStats | null;
@@ -79,6 +81,9 @@
     onTestKbSearch?: (query: string) => Promise<KbSearchHit[]>;
     onMockTabChange?: (active: boolean) => void;
     onToggleMockMic?: () => Promise<void> | void;
+    onStartMockLoopbackTest?: () => Promise<void> | void;
+    onSpeakMockQuestion?: (text: string, rate: number) => Promise<void>;
+    onStopMockSpeech?: () => Promise<void>;
     onGradeMockAnswer?: (params: {
       requestId: string;
       question: string;
@@ -133,6 +138,8 @@
       practiceHistory: [],
     },
     listening = false,
+    mockMicActive = false,
+    liveLoopbackActive = false,
     liveTranscript = null,
     mockStreamDelta = null,
     githubStats = null,
@@ -148,6 +155,9 @@
     onTestKbSearch,
     onMockTabChange,
     onToggleMockMic,
+    onStartMockLoopbackTest,
+    onSpeakMockQuestion,
+    onStopMockSpeech,
     onGradeMockAnswer,
     onGenerateMockFollowup,
     onSaveMockPractice,
@@ -2122,10 +2132,14 @@
       {:else if activeTab === 'mock'}
         <MockInterviewStudio
           {mockSnapshot}
-          {listening}
+          listening={mockMicActive}
+          {liveLoopbackActive}
           {liveTranscript}
           {mockStreamDelta}
           {onToggleMockMic}
+          onStartLoopbackTest={onStartMockLoopbackTest}
+          onSpeakNative={onSpeakMockQuestion}
+          onStopNativeSpeech={onStopMockSpeech}
           onGradeAnswer={onGradeMockAnswer}
           onGenerateFollowup={onGenerateMockFollowup}
           onSavePractice={onSaveMockPractice}

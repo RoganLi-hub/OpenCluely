@@ -31,7 +31,7 @@ use skills::loader::save_custom_skill;
 use skills::profile::{CandidateProfile, load_profile, save_profile};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use stt::vad::SILERO_VAD_MODEL_URL;
 use stt::whisper::{
@@ -55,6 +55,7 @@ pub struct AppState {
     pub kb: Mutex<KnowledgeBase>,
     pub mock: Mutex<MockStore>,
     pub mock_active: AtomicBool,
+    pub tts_pid: AtomicU32,
     pub github_stats_cache: Mutex<Option<(std::time::Instant, GitHubRepoStats)>>,
     pub coordinator: WindowCoordinator,
     pub pipeline: Arc<PipelineRuntime>,
@@ -573,8 +574,94 @@ fn set_mock_mode_active(app: AppHandle, state: State<AppState>, active: bool) {
     let _ = app.emit("hud:mock-active", active);
 }
 
+fn stop_native_tts_inner(state: &AppState) {
+    let pid = state.tts_pid.swap(0, Ordering::AcqRel);
+    #[cfg(target_os = "windows")]
+    if pid != 0 {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/F", "/T"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = pid;
+}
+
+#[tauri::command]
+fn stop_mock_speech(state: State<AppState>) -> Result<(), String> {
+    stop_native_tts_inner(&state);
+    Ok(())
+}
+
+#[tauri::command]
+async fn speak_mock_question(
+    state: State<'_, AppState>,
+    text: String,
+    rate: Option<f32>,
+) -> Result<(), String> {
+    let trimmed = text.trim().to_string();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    stop_native_tts_inner(&state);
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let clamped = rate.unwrap_or(1.0).clamp(0.75, 1.5);
+        let sapi_rate = ((clamped - 1.0) * 6.0).round().clamp(-3.0, 4.0) as i32;
+        let script = concat!(
+            "Add-Type -AssemblyName System.Speech; ",
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; ",
+            "try { ",
+            "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'zh*' } | Select-Object -First 1; ",
+            "if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }; ",
+            "$s.Rate = [int]$env:OPENCLUELY_TTS_RATE; ",
+            "$s.Volume = 100; ",
+            "$s.Speak($env:OPENCLUELY_TTS_TEXT) ",
+            "} finally { $s.Dispose() }"
+        );
+        let mut child = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                script,
+            ])
+            .env("OPENCLUELY_TTS_TEXT", &trimmed)
+            .env("OPENCLUELY_TTS_RATE", sapi_rate.to_string())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("无法启动 Windows 语音朗读：{e}"))?;
+
+        let pid = child.id();
+        state.tts_pid.store(pid, Ordering::Release);
+
+        let wait_res = tokio::task::spawn_blocking(move || child.wait())
+            .await
+            .map_err(|e| format!("语音朗读等待失败：{e}"))?;
+        let _ = state
+            .tts_pid
+            .compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire);
+        let _ = wait_res;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = rate;
+        Err("原生系统朗读仅支持 Windows".to_string())
+    }
+}
+
 #[tauri::command]
 fn start_mock_mic_listening(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    stop_native_tts_inner(&state);
     let mut settings = state
         .settings
         .lock()
@@ -586,6 +673,33 @@ fn start_mock_mic_listening(app: AppHandle, state: State<AppState>) -> Result<()
     let _ = app.emit("hud:mock-active", true);
     state.pipeline.start_listening(app.clone(), settings)?;
     let _ = app.emit("hud:listening-changed", true);
+    Ok(())
+}
+
+#[tauri::command]
+fn start_mock_loopback_test(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    let mut settings = state
+        .settings
+        .lock()
+        .map_err(|_| "settings lock poisoned".to_string())?
+        .clone();
+    // Force system loopback capture without mutating saved settings, and keep mock_active=false
+    // so the live HUD & Answer Deck recognize and auto-answer the spoken mock question.
+    settings.audio_source_mode = AudioSourceMode::Loopback;
+    state.mock_active.store(false, Ordering::Release);
+    let _ = app.emit("hud:mock-active", false);
+    state
+        .pipeline
+        .start_listening(app.clone(), settings.clone())?;
+    spawn_llm_warmup(state.pipeline.http_client.clone(), &settings);
+    if let Err(err) = state
+        .coordinator
+        .open_answer_deck(&app, settings.window_gap_px)
+    {
+        warn!(error = %err, "failed opening answer deck on mock loopback test");
+    }
+    let _ = app.emit("hud:listening-changed", true);
+    info!("mock loopback live-recognition test listening started");
     Ok(())
 }
 
@@ -798,6 +912,7 @@ fn toggle_settings_surface(
     let currently_active = tracked_open && actually_visible && is_focused;
     let next_open = open.unwrap_or(!currently_active);
     if !next_open {
+        stop_native_tts_inner(state);
         state.mock_active.store(false, Ordering::Release);
         let _ = app.emit("hud:mock-active", false);
     }
@@ -900,6 +1015,8 @@ fn start_listening(app: AppHandle, state: State<AppState>) -> Result<(), String>
 #[tauri::command]
 fn stop_listening(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     state.pipeline.stop_listening()?;
+    state.mock_active.store(false, Ordering::Release);
+    let _ = app.emit("hud:mock-active", false);
     let _ = app.emit("hud:listening-changed", false);
     info!("live audio listening stopped");
     Ok(())
@@ -2257,6 +2374,7 @@ pub fn run() {
                 kb: Mutex::new(kb),
                 mock: Mutex::new(mock),
                 mock_active: AtomicBool::new(false),
+                tts_pid: AtomicU32::new(0),
                 github_stats_cache: Mutex::new(None),
                 coordinator,
                 pipeline,
@@ -2292,6 +2410,7 @@ pub fn run() {
                     let app = window.app_handle();
                     let state = app.state::<AppState>();
                     if label == "settings" {
+                        stop_native_tts_inner(&state);
                         state.mock_active.store(false, Ordering::Release);
                         let _ = app.emit("hud:mock-active", false);
                     }
@@ -2331,6 +2450,9 @@ pub fn run() {
             get_mock_state,
             set_mock_mode_active,
             start_mock_mic_listening,
+            start_mock_loopback_test,
+            speak_mock_question,
+            stop_mock_speech,
             save_mock_practice,
             delete_mock_practice,
             grade_mock_answer,

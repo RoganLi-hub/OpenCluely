@@ -160,6 +160,15 @@ export function createHudClient() {
     async startMockMicListening(): Promise<void> {
       return invoke('start_mock_mic_listening');
     },
+    async startMockLoopbackTest(): Promise<void> {
+      return invoke('start_mock_loopback_test');
+    },
+    async speakMockQuestion(text: string, rate = 1.0): Promise<void> {
+      return invoke('speak_mock_question', { text, rate });
+    },
+    async stopMockSpeech(): Promise<void> {
+      return invoke('stop_mock_speech');
+    },
     async saveMockPractice(entry: MockPracticeEntry): Promise<MockSnapshot> {
       return invoke<MockSnapshot>('save_mock_practice', { entry });
     },
