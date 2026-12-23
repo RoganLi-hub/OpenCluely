@@ -261,6 +261,13 @@ pub fn normalize_asr_terms(text: &str) -> String {
         ("怀尔沙克", "wireshark"),
         ("投弟", "投递"),
         ("海耳", "海尔"),
+        ("list命令", "linux命令"),
+        ("list 命令", "linux命令"),
+        ("查入志", "查日志"),
+        ("入志", "日志"),
+        ("菲德勒", "fiddler"),
+        ("查尔斯", "charles"),
+        ("查尔兹", "charles"),
     ];
     for (from, to) in ALIASES {
         if s.contains(from) {
@@ -306,6 +313,21 @@ pub fn normalize_query_terms(text: &str) -> String {
         }
     }
     s
+}
+
+/// Extracts the untouched verbatim body from a personal card marked with `【原题逐字直出...】`.
+pub fn extract_verbatim_body(detail: &str) -> Option<String> {
+    let trimmed = detail.trim_start();
+    if !trimmed.starts_with("【原题逐字直出") {
+        return None;
+    }
+    let close_idx = trimmed.find('】')?;
+    let rest = trimmed[close_idx + '】'.len_utf8()..].trim();
+    if rest.is_empty() {
+        None
+    } else {
+        Some(rest.to_string())
+    }
 }
 
 fn split_keywords(raw: &str) -> Vec<String> {
@@ -727,6 +749,146 @@ impl KnowledgeBase {
         scored
     }
 
+    /// High-confidence deterministic matcher for personal cards explicitly marked with
+    /// `【原题逐字直出...】`. Returns `(hit, untouched_body)` when the question unambiguously
+    /// asks the exact stored question (skipping scenario swaps, comparisons, and deep drills).
+    pub fn match_verbatim_exact(&self, query: &str) -> Option<(KbSearchHit, String)> {
+        let q_norm = normalize_asr_terms(query);
+        let trimmed = q_norm.trim();
+        if trimmed.is_empty() || trimmed.chars().count() > 96 {
+            return None;
+        }
+
+        const SCENARIO_SWAP_TERMS: &[&str] = &[
+            "空调",
+            "洗衣机",
+            "冰箱",
+            "水杯",
+            "电梯",
+            "购物车",
+            "微信发红包",
+            "发红包",
+            "扫码",
+            "朋友圈",
+            "抖音",
+            "美团",
+            "反问",
+            "职业规划",
+            "期望薪资",
+            "薪资",
+        ];
+        const DEEP_DRILL_TERMS: &[&str] = &[
+            "如果挂了",
+            "如果宕机",
+            "怎么优化",
+            "底层源码",
+            "手写",
+            "手撕",
+            "写一段",
+            "写个脚本",
+        ];
+        const COMPARE_TERMS: &[&str] = &["区别", "对比", "不同", " vs "];
+
+        let mut candidates: Vec<(usize, f64, usize, String)> = Vec::new();
+        for (i, card) in self.cards.iter().enumerate() {
+            let Some(body) = extract_verbatim_body(&card.detail) else {
+                continue;
+            };
+            let Some(idx) = self.index.get(i) else {
+                continue;
+            };
+
+            let mut matched: Vec<&str> = idx
+                .kw_tokens
+                .iter()
+                .filter(|kw| contains_term_smart(trimmed, kw))
+                .map(String::as_str)
+                .collect();
+            if matched.is_empty() {
+                continue;
+            }
+            matched.sort_by_key(|kw| std::cmp::Reverse(kw.len()));
+            let mut kept: Vec<&str> = Vec::new();
+            for kw in matched {
+                if !kept.iter().any(|longer| longer.contains(kw)) {
+                    kept.push(kw);
+                }
+            }
+
+            let mut kw_score = 0.0f64;
+            for kw in &kept {
+                let chars = kw.chars().count();
+                let is_ascii = kw.bytes().all(|b| b.is_ascii());
+                let w = if chars >= 5 {
+                    8.0
+                } else if chars == 4 || (is_ascii && kw.len() >= 4) {
+                    6.5
+                } else if chars == 3 {
+                    4.5
+                } else {
+                    2.5
+                };
+                kw_score += w;
+            }
+            candidates.push((i, kw_score, kept.len(), body));
+        }
+
+        candidates.sort_by(|a, b| {
+            b.1.partial_cmp(&a.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| b.2.cmp(&a.2))
+        });
+
+        let (best_i, best_score, best_hits, best_body) = candidates.first()?.clone();
+        if best_score < 6.5 {
+            return None;
+        }
+        if let Some((_, second_score, _, _)) = candidates.get(1)
+            && *second_score >= 4.5
+            && best_score < second_score * 1.25
+        {
+            return None;
+        }
+
+        let card = &self.cards[best_i];
+        let card_meta = normalize_asr_terms(&format!("{} {}", card.title, card.keywords));
+        if SCENARIO_SWAP_TERMS
+            .iter()
+            .any(|t| trimmed.contains(t) && !card_meta.contains(t))
+        {
+            return None;
+        }
+        if DEEP_DRILL_TERMS
+            .iter()
+            .any(|t| trimmed.contains(t) && !card_meta.contains(t))
+        {
+            return None;
+        }
+        if COMPARE_TERMS.iter().any(|t| trimmed.contains(t))
+            && !(card_meta.contains("区别")
+                || card_meta.contains("对比")
+                || card_meta.contains("分工")
+                || card_meta.contains("不同")
+                || card_meta.contains(" vs "))
+        {
+            return None;
+        }
+
+        Some((
+            KbSearchHit {
+                id: card.id.clone(),
+                category: card.category.clone(),
+                title: card.title.clone(),
+                quick_cue: card.quick_cue.clone(),
+                detail: card.detail.clone(),
+                score: best_score,
+                keyword_hits: best_hits,
+                source: "kb".to_string(),
+            },
+            best_body,
+        ))
+    }
+
     /// Formats Top-K local KB hits for User Prompt injection (keeps System Prompt 100% static for Prefix Cache).
     pub fn format_for_llm_prompt(hits: &[KbSearchHit]) -> String {
         if hits.is_empty() {
@@ -1034,5 +1196,92 @@ mod tests {
         assert!(!hits.is_empty());
         assert_eq!(hits[0].source, "practice");
         assert_eq!(hits[0].id, "prac_custom_1");
+    }
+
+    #[test]
+    fn verbatim_exact_match_returns_untouched_body_and_guards_false_positives() {
+        let mut kb = KnowledgeBase {
+            cards: vec![
+                card(
+                    "q01",
+                    "个人定稿",
+                    "Q01 个人自我介绍",
+                    "自我介绍,个人自我介绍,个人介绍",
+                    "自我介绍速记",
+                    "【原题逐字直出：同题原样输出】\n面试官您好，我是软件工程在读硕士。",
+                ),
+                card(
+                    "q03",
+                    "个人定稿",
+                    "Q03 暑期实习项目介绍",
+                    "项目介绍,介绍你的项目,暑期实习,tcp项目",
+                    "项目速记",
+                    "【原题逐字直出：同题原样输出】\n这个项目是暑期实习做的物联网 Modbus TCP 模块。",
+                ),
+                card(
+                    "q04",
+                    "个人定稿",
+                    "Q04 Modbus TCP 协议原理与报文结构",
+                    "modbus tcp,modbus协议,报文结构",
+                    "协议速记",
+                    "【原题逐字直出：同题原样输出】\nModbus TCP 走 502 端口。",
+                ),
+                card(
+                    "q20",
+                    "个人定稿",
+                    "Q20 为什么投递测试岗",
+                    "为什么投,投递测试岗,求职动机",
+                    "动机速记",
+                    "【原题逐字直出：同题原样输出】\n投递这个岗位主要有两点原因。",
+                ),
+                card(
+                    "q26",
+                    "个人定稿",
+                    "Q26 抓包工具与分析",
+                    "什么工具抓包,抓包工具,请求和响应,抓包",
+                    "抓包速记",
+                    "【原题逐字直出：同题原样输出】\n我按场景配合用两类抓包工具。",
+                ),
+                card(
+                    "q27",
+                    "个人定稿",
+                    "Q27 常用 Linux 命令",
+                    "linux命令,常用linux命令,查日志,监控服务器资源",
+                    "Linux速记",
+                    "【原题逐字直出：同题原样输出】\n我平时在测试环境用 Linux 主要分四块。",
+                ),
+            ],
+            ..KnowledgeBase::default()
+        };
+        kb.rebuild_index();
+
+        let (h1, b1) = kb
+            .match_verbatim_exact("同学来一个自我介绍。")
+            .expect("self intro verbatim");
+        assert_eq!(h1.id, "q01");
+        assert_eq!(b1, "面试官您好，我是软件工程在读硕士。");
+
+        let (h3, b3) = kb
+            .match_verbatim_exact("同学，接下来你介绍你的项目。")
+            .expect("project intro verbatim");
+        assert_eq!(h3.id, "q03");
+        assert_eq!(b3, "这个项目是暑期实习做的物联网 Modbus TCP 模块。");
+
+        let (h26, b26) = kb
+            .match_verbatim_exact("平时用什么工具抓包？拿到请求和响应后重点分析什么？")
+            .expect("capture tool verbatim");
+        assert_eq!(h26.id, "q26");
+        assert_eq!(b26, "我按场景配合用两类抓包工具。");
+
+        let (h27, b27) = kb
+            .match_verbatim_exact("常见的list命令有哪些？如果查入志监控服务器资源以及排查异常。")
+            .expect("linux homophone verbatim");
+        assert_eq!(h27.id, "q27");
+        assert_eq!(b27, "我平时在测试环境用 Linux 主要分四块。");
+
+        // Guard checks: comparisons, scenario swaps, and single weak keywords must NOT force verbatim.
+        assert!(kb.match_verbatim_exact("Modbus TCP 和 HTTP 有什么区别？").is_none());
+        assert!(kb.match_verbatim_exact("给你一个空调控制器你怎么测？").is_none());
+        assert!(kb.match_verbatim_exact("抓包证书怎么配置？").is_none());
     }
 }

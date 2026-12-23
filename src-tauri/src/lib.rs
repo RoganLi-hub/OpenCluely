@@ -1319,6 +1319,88 @@ async fn dispatch_answer_prompt(
 
     let is_coding =
         looks_like_coding_prompt(kb_query_text) || looks_like_coding_prompt(&req.prompt);
+    let allow_verbatim = settings.kb_enabled
+        && req.image_jpeg.is_none()
+        && !is_coding
+        && settings.answer_style != "flashcard"
+        && matches!(req.source.as_str(), "voice" | "chat")
+        && req.prompt.trim() == req.preview_prompt.trim();
+
+    let verbatim_hit = if allow_verbatim {
+        state
+            .kb
+            .lock()
+            .ok()
+            .and_then(|kb| kb.match_verbatim_exact(kb_query_text))
+    } else {
+        None
+    };
+
+    if let Some((hit, body)) = verbatim_hit {
+        let mut display_hits = vec![hit.clone()];
+        for h in kb_hits {
+            if h.id != hit.id && display_hits.len() < 3 {
+                display_hits.push(h);
+            }
+        }
+        let mut init_payload = serde_json::json!({
+            "sessionId": req.session_id,
+            "requestId": req.request_id,
+            "prompt": req.preview_prompt,
+            "source": req.source,
+            "skillId": settings.active_skill,
+            "kbHits": display_hits,
+        });
+        if let Some(ms) = req.ocr_elapsed_ms {
+            init_payload["ocrElapsedMs"] = serde_json::json!(ms);
+        }
+        let _ = app.emit_to("answer", "hud:answer-init", init_payload);
+
+        let provider = Some("local_kb".to_string());
+        let model = Some("⚡ 原题直出".to_string());
+        let latency = Some(1u64);
+        for (kind, text) in [
+            ("start", None),
+            ("chunk", Some(body.clone())),
+            ("done", None),
+        ] {
+            let delta = StreamDelta {
+                request_id: req.request_id.clone(),
+                kind,
+                provider: provider.clone(),
+                model: model.clone(),
+                text,
+                error: None,
+                latency_ms: latency,
+            };
+            let _ = app.emit_to(
+                "answer",
+                "hud:answer-delta",
+                SessionDeltaEvent {
+                    session_id: &req.session_id,
+                    delta: &delta,
+                },
+            );
+        }
+
+        if let Ok(mut chats) = state.chats.lock() {
+            chats.finalize_entry(
+                &req.session_id,
+                &req.request_id,
+                provider,
+                model,
+                latency,
+                Some(body),
+                None,
+            );
+            let _ = save_chats(app, &chats);
+            sync_active_chat_history(state, &chats);
+            let _ = app.emit("hud:chats-updated", &*chats);
+        }
+        info!(card_id = %hit.id, title = %hit.title, "verbatim KB direct answer emitted (0ms)");
+        return Ok(());
+    }
+
     let mut effective_prompt = req.prompt;
     if !kb_hits.is_empty() {
         effective_prompt.push_str(&KnowledgeBase::format_for_llm_prompt(&kb_hits));
